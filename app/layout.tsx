@@ -13,23 +13,35 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE = "https://zetalabs.in";
+const TITLE = "Deo Saju · ZetaLabs | Developer & Security Engineer, Kochi";
+const DESCRIPTION =
+  "Deo Saju (deo.saju) is a full-stack, security and AI developer from Kochi, Kerala, and the founder of ZetaLabs. Walk through his hand-drawn 3D home to explore his projects.";
+
 export const metadata: Metadata = {
-  title: "ZetaLabs | Cyber Security, Penetration Testing & Networking Developers",
-  description: "ZetaLabs is an elite boutique cyber security engineering and network auditing collective. We perform penetration testing, build secure DevSecOps pipelines, and develop custom offensive/defensive tools. Breaking in to keep them out.",
+  metadataBase: new URL(SITE),
+  title: { default: TITLE, template: "%s · Deo Saju · ZetaLabs" },
+  description: DESCRIPTION,
+  applicationName: "ZetaLabs",
   keywords: [
-    "cybersecurity developers",
-    "penetration testing services",
-    "network auditing",
-    "ethical hacking agency",
-    "custom security tools",
-    "DevSecOps automation",
-    "vulnerability assessments",
-    "secure code audits",
-    "zetalabs.in"
+    "Deo Saju",
+    "deo.saju",
+    "d3osaju",
+    "ZetaLabs",
+    "zetalabs.in",
+    "Deo Saju developer",
+    "Deo Saju Kochi",
+    "ZetaLabs Kochi",
+    "full-stack developer Kochi",
+    "security engineer Kerala",
+    "penetration testing Kerala",
+    "3D portfolio",
   ],
-  authors: [{ name: "ZetaLabs Security Team", url: "https://zetalabs.in" }],
-  creator: "ZetaLabs",
+  authors: [{ name: "Deo Saju", url: SITE }],
+  creator: "Deo Saju",
   publisher: "ZetaLabs",
+  alternates: { canonical: "/" },
+  category: "technology",
   formatDetection: {
     email: false,
     address: false,
@@ -47,17 +59,20 @@ export const metadata: Metadata = {
     },
   },
   openGraph: {
-    title: "ZetaLabs | Advanced Cyber Security & Networking Devs",
-    description: "Penetration testing, network infrastructure auditing, and custom security software developers. Breaking in to keep them out.",
-    url: "https://zetalabs.in",
-    siteName: "ZetaLabs",
-    locale: "en_US",
-    type: "website",
+    title: TITLE,
+    description: DESCRIPTION,
+    url: SITE,
+    siteName: "ZetaLabs · Deo Saju",
+    locale: "en_IN",
+    type: "profile",
+    firstName: "Deo",
+    lastName: "Saju",
+    username: "d3osaju",
   },
   twitter: {
     card: "summary_large_image",
-    title: "ZetaLabs | Advanced Cyber Security & Networking Devs",
-    description: "Elite penetration testing, network auditing, and secure tooling developers.",
+    title: TITLE,
+    description: DESCRIPTION,
   },
 };
 
