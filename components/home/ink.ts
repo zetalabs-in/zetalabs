@@ -22,7 +22,7 @@ export function canvasTex(w: number, h: number, draw: Draw, repeat: [number, num
   t.colorSpace = THREE.SRGBColorSpace;
   if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat[0], repeat[1]);
-  t.anisotropy = 8;
+  t.anisotropy = 16; // clamped to the GPU max; keeps plank lines crisp at grazing angles
   return t;
 }
 
