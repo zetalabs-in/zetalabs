@@ -50,7 +50,7 @@ export function Navbar() {
             <div className="container mx-auto flex h-20 items-center justify-between px-4 md:px-6">
                 {/* Logo */}
                 <Link href={getLinkHref("/")} className="flex items-center gap-2">
-                    <div className="w-28 md:w-36 transition-transform hover:scale-105">
+                    <div className="transition-transform hover:-rotate-2">
                         <Logo variant="text" />
                     </div>
                 </Link>

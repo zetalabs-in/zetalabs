@@ -19,9 +19,13 @@ export default function OG() {
           </div>
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
             <div style={{ fontSize: 30, color: ink, fontStyle: "italic" }}>Welcome to my home: walk through a hand-drawn 3D house.</div>
-            <svg width="190" height="130" viewBox="0 0 240 170" fill="none" stroke={ink} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 150 H220" /><path d="M40 150 V90 H200 V150" /><path d="M24 94 L120 38 L216 94" /><path d="M105 150 V112 H135 V150" />
-              <path d="M55 105 H85 V128 H55 Z" /><path d="M155 105 H185 V128 H155 Z" />
+            <svg width="150" height="150" viewBox="0 0 64 64" fill="none" stroke={ink} strokeLinecap="round" strokeLinejoin="round">
+              <rect x="8" y="8" width="53" height="53" rx="11" fill={ink} stroke="none" />
+              <rect x="3.5" y="3.5" width="53" height="53" rx="11" fill="#fbf9f5" strokeWidth="3" />
+              <path d="M10.5 47.5 H49.5" strokeWidth="3" /><path d="M17 31 V47.5 M43 31 V47.5" strokeWidth="3" />
+              <path d="M7.5 33 Q12.5 32.5 15.5 29.5 L30 14.5 L44.5 29.5 Q47.5 32.5 52.5 33" strokeWidth="3.4" />
+              <path d="M25 20 L30 14.5 L35 20 Z" fill={ink} strokeWidth="1.6" />
+              <path d="M25.5 47.5 V39.5 Q30 34 34.5 39.5 V47.5 Z" fill="#c2502e" strokeWidth="2.6" />
             </svg>
           </div>
         </div>

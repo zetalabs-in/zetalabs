@@ -32,7 +32,7 @@ export function Footer() {
                 <div className="flex flex-col md:flex-row justify-between items-start gap-12">
                     <div className="space-y-4 max-w-md">
                         <div className="flex items-center gap-2">
-                            <div className="w-44 md:w-52">
+                            <div>
                                 <Logo variant="full" />
                             </div>
                         </div>
