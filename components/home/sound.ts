@@ -71,6 +71,15 @@ export class Sfx {
   meow() { this.tone(700, 0.45, "sawtooth", 0.06, 420); this.tone(1050, 0.45, "sine", 0.08, 640); }
   plop() { this.tone(300, 0.2, "sine", 0.3, 1100); this.hiss(0.2, 900, 1, 0.08, "bandpass", 0.05); }
   whoosh() { this.hiss(0.5, 600, 0.5, 0.15, "lowpass"); }
+  /** explicit, user-triggered instruments play even when ambient fx are off */
+  private force<T>(f: () => T) { const was = this.on; this.ensure(); this.on = true; try { return f(); } finally { this.on = was; } }
+  dingDong() { this.force(() => { this.tone(784, 0.9, "sine", 0.22); this.tone(622, 1.2, "sine", 0.22, undefined, 0.45); }); }
+  strum() { this.force(() => [62, 64, 66, 69, 71, 74].forEach((m, i) => { const f = 440 * Math.pow(2, (m - 69) / 12); this.tone(f, 1.4, "triangle", 0.12, f * 0.998, i * 0.045); this.tone(f * 2, 0.6, "sine", 0.03, undefined, i * 0.045); })); }
+  thud() { this.tone(110, 0.25, "sine", 0.35, 55); this.hiss(0.15, 400, 1, 0.1); }
+  rip() { this.hiss(0.25, 2600, 0.6, 0.18, "highpass"); }
+  flick() { this.tone(1800, 0.03, "square", 0.06); }
+  tune() { this.hiss(0.6, 1200, 6, 0.12); this.tone(900, 0.5, "sine", 0.05, 1500); }
+  pour() { this.hiss(1.2, 900, 2, 0.12); this.tone(520, 0.3, "sine", 0.05, 780, 1.1); }
 
   setRain(v: boolean) {
     if (!this.ctx || !this.master || !this.noise) return;

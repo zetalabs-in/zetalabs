@@ -196,7 +196,7 @@ export class World {
       const o = hit.object;
       if (!shown(o) || o.userData.noInk) continue;
       const direct = this.hotByObj.get(o);
-      const solid = direct && ["book", "frame", "card", "magnet", "tv", "menu", "clock"].includes(direct.kind);
+      const solid = direct && ["book", "frame", "card", "magnet", "tv", "menu", "clock", "radio", "switch", "bell", "calendar", "news", "mailbox"].includes(direct.kind);
       if (o.userData.item && hit.uv && !solid) {
         const img = ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).map?.image as HTMLCanvasElement | undefined;
         if (img?.getContext) {

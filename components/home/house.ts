@@ -31,7 +31,7 @@ export function inkify(mat: THREE.MeshStandardMaterial) {
   return mat;
 }
 
-export type HotKind = "book" | "frame" | "card" | "dish" | "lamp" | "cat" | "swing" | "fan" | "tv" | "magnet" | "pond" | "room" | "menu" | "cycle" | "rain" | "clock" | "well" | "archive";
+export type HotKind = "book" | "frame" | "card" | "dish" | "lamp" | "cat" | "swing" | "fan" | "tv" | "magnet" | "pond" | "room" | "menu" | "cycle" | "rain" | "clock" | "well" | "archive" | "palm" | "radio" | "switch" | "bell" | "guitar" | "calendar" | "news" | "kettle" | "mailbox";
 export interface Hot { obj: THREE.Object3D; id: string | number; kind: HotKind; hint: string; mats: THREE.MeshStandardMaterial[] }
 export interface Dish { id: string; lid: THREE.Group; reveal: THREE.Object3D; open: number; target: number; lab: THREE.Sprite }
 
@@ -185,7 +185,9 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[], archive
   palms.forEach(([x, z, h], i) => {
     const a = item(P.palm(), h, x, 0, z, i * 0.7, 0x5f9b4b);
     const b = item(P.palm(), h, x, 0, z, i * 0.7 + Math.PI / 2, 0x5f9b4b);
-    ticks.push((t) => { a.rotation.z = b.rotation.z = Math.sin(t * 0.6 + i) * 0.015; });
+    ticks.push((t) => { if (!a.userData.hovered && !b.userData.hovered) a.rotation.z = b.rotation.z = Math.sin(t * 0.6 + i) * 0.015; });
+    hot(a, "palm", i, "shake the coconut tree");
+    hot(b, "palm", i, "shake the coconut tree");
   });
   for (const [x, z] of [[-6, 18], [6, 12], [-12, 8], [11, 7]]) { item(P.banana(), 3, x, 0, z, 0.4, 0x6fae52); item(P.banana(), 3, x, 0, z, 0.4 + Math.PI / 2, 0x6fae52); }
   const cycle = item(P.cycle(), 1.05, 5.5, 0, 11.5, -0.5, 0x2f6fae);
@@ -361,7 +363,7 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[], archive
   box(1.0, 0.06, 1.4, mats.woodLight, 3.6, FY + 0.42, 2.7);
   for (const dx of [-0.4, 0.4]) for (const dz of [-0.6, 0.6]) box(0.05, 0.4, 0.05, mats.teak, 3.6 + dx, FY + 0.2, 2.7 + dz);
   item(P.mug(), 0.2, 3.5, FY + 0.45, 2.5, -Math.PI / 2, 0xffffff);
-  item(P.fruit(), 0.28, 3.7, FY + 0.45, 3.0, -Math.PI / 2, 0xe67e22);
+  item(P.fruit(), 0.24, 3.8, FY + 0.45, 2.15, -Math.PI / 2, 0xe67e22);
   // clock above door (real time)
   let clockProp = P.clock(new Date());
   const clock = item(clockProp, 0.6, 0, FY + 2.45, 5.88, Math.PI);
@@ -518,7 +520,8 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[], archive
   box(0.66, 0.04, 5.42, M(0x2a2a2a), 11.6, FY + 0.92, -3.2);
   box(0.4, 0.7, 5.4, mats.woodLight, 11.78, FY + 2.35, -3.2);
   item(P.shelfJars(), 0.5, 11.86, FY + 1.35, -4.6, -Math.PI / 2, 0xd9a35a);
-  item(P.kettle(), 0.32, 11.5, FY + 0.94, -1.4, -Math.PI / 2, 0x9aa3ad);
+  const kettle = item(P.kettle(), 0.32, 11.5, FY + 0.94, -1.4, -Math.PI / 2, 0x9aa3ad);
+  hot(kettle, "kettle", "kettle", "brew some chai");
   item(P.cooker(), 0.36, 11.5, FY + 0.94, -2.2, -Math.PI / 2, 0xc7ccd2);
   // island
   box(1.0, 0.9, 2.4, mats.counter, 8.6, FY + 0.45, -2.8);
@@ -532,6 +535,8 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[], archive
   });
   // "now cooking" menu board
   const latest = [...events].sort((a, b) => +new Date(b.pushed) - +new Date(a.pushed))[0];
+  let chai = 0;
+  ticks.push((t, dt) => (chai = Math.max(0, chai - dt * 0.25)));
   const menu = item(P.tv(["Now cooking", latest?.name ?? "something", latest ? `last push ${fmt(latest.pushed)}` : ""]), 0.75, 6.12, FY + 1.35, -2.2, Math.PI / 2, 0xffffff);
   hot(menu, "menu", latest?.name ?? "", "see what's cooking");
 
@@ -600,7 +605,7 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[], archive
     return s;
   });
   ticks.push((t, dt, cam) => steam.forEach((s, i) => {
-    const ph = (t * 0.35 + i / 3) % 1;
+    const ph = (t * (0.35 + chai * 0.9) + i / 3) % 1;
     s.position.y = FY + 1.22 + ph * 0.55;
     s.position.x = 11.5 - ph * 0.08;
     s.rotation.set(0, Math.atan2(cam.position.x - s.position.x, cam.position.z - s.position.z), Math.sin(t + i) * 0.2);
@@ -678,6 +683,45 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[], archive
     const l = new THREE.PointLight(0xffb060, 0, 9, 1.4); l.position.set(x, y, z); g.add(l); return l;
   });
 
+  /* ───────── fun + live props ───────── */
+  const today = new Date();
+  const mk = (pr: Prop, hgt: number, x: number, y: number, z: number, ry: number, col: number, kind: HotKind, id: string, hint: string) => {
+    const m = item(pr, hgt, x, y, z, ry, col);
+    hot(m, kind, id, hint);
+    return m;
+  };
+  const radio = mk(P.radio(), 0.28, 5.62, FY + 0.45, 3.45, -Math.PI / 2, 0xc2502e, "radio", "radio", "tune the radio (music)");
+  const lightSwitch = mk(P.switchboard(false), 0.17, 1.45, FY + 1.05, 5.88, Math.PI, 0xffffff, "switch", "switch", "flip the lights (night)");
+  mk(P.bell(), 0.13, 1.25, FY + 1.4, 6.13, 0, 0xffd84d, "bell", "bell", "ring the doorbell");
+  const guitar = mk(P.guitar(), 1.12, -6.17, FY + 0.03, 3.35, -Math.PI / 2, 0xb5651d, "guitar", "guitar", "strum the guitar");
+  guitar.rotation.z = 0.1; guitar.userData.baseRot = 0.1;
+  ticks.push((t, dt) => { const s = guitar.userData.strum ?? 0; if (s > 0) { guitar.userData.strum = Math.max(0, s - dt * 1.2); guitar.rotation.z = 0.1 + Math.sin(t * 38) * 0.025 * s; } });
+  const fmtDay = (d: Date) => [d.getDate(), d.toLocaleDateString("en-US", { month: "short" }), d.toLocaleDateString("en-US", { weekday: "long" })] as const;
+  const calendar = mk(P.calendar(...fmtDay(today)), 0.42, 6.12, FY + 1.3, -0.85, Math.PI / 2, 0xffffff, "calendar", "calendar", "tear off a page");
+  const news = item(P.newspaper("Fresh commits loading…", "", today.toDateString()), 0.42, 3.62, FY + 0.452, 3.0, 0, 0xf3ecd9);
+  news.geometry.translate(0, -0.21, 0);
+  news.rotation.set(-Math.PI / 2, 0, -Math.PI / 2);
+  hot(news, "news", "news", "read The Daily Commit");
+  const mailbox = mk(P.mailbox(0), 1.25, 3.5, 0, 22.45, 0, 0xffffff, "mailbox", "mailbox", "check the mailbox");
+  const swapMap = (m: THREE.Mesh, pr: Prop) => { (m.material as THREE.MeshStandardMaterial).map = pr.tex; };
+  // coconuts: tap a palm and one drops, bounces and rolls to a stop
+  const coconutMat = M(0x6b4a2a);
+  const coconuts: { m: THREE.Mesh; v: THREE.Vector3; rest: boolean }[] = [];
+  ticks.push((t, dt) => {
+    for (const c of coconuts) {
+      if (c.rest) continue;
+      c.v.y -= 9.8 * dt;
+      c.m.position.addScaledVector(c.v, dt);
+      c.m.rotation.x += c.v.z * dt * 4; c.m.rotation.z -= c.v.x * dt * 4;
+      if (c.m.position.y < 0.16) {
+        c.m.position.y = 0.16;
+        c.v.y = Math.abs(c.v.y) > 1.2 ? -c.v.y * 0.35 : 0;
+        c.v.x *= 0.7; c.v.z *= 0.7;
+        if (c.v.length() < 0.05) c.rest = true;
+      }
+    }
+  });
+
   /* ───────── finale room labels (isometric floor-plan view) ───────── */
   for (const r of ROOMS) {
     if (r.id === "yard") continue;
@@ -703,6 +747,35 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[], archive
     tvNext() { const m = tv.material as THREE.MeshStandardMaterial; m.map = m.map === tvProps[0].tex ? tvProps[1].tex : tvProps[0].tex; },
     feedFish() { fishBoost = 3; },
     setTrunk(open: boolean) { trunkOpen = open; },
+    brewChai() { chai = 1; },
+    setSwitch(on: boolean) { swapMap(lightSwitch, P.switchboard(on)); },
+    dropCoconut(i: number) {
+      const [x, z, hgt] = palms[i] ?? palms[0];
+      let c = coconuts.length >= 14 ? coconuts.shift()! : null;
+      if (!c) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), coconutMat); m.castShadow = true; g.add(m); c = { m, v: new THREE.Vector3(), rest: false }; }
+      c.m.position.set(x + (Math.random() - 0.5) * 0.6, hgt * 0.68, z + (Math.random() - 0.5) * 0.6);
+      c.v.set((Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2);
+      c.rest = false;
+      coconuts.push(c);
+    },
+    tearCalendar() {
+      const d = new Date(Date.now() + 864e5 * (1 + Math.floor(Math.random() * 3)));
+      swapMap(calendar, P.calendar(...fmtDay(d)));
+      window.setTimeout(() => swapMap(calendar, P.calendar(...fmtDay(new Date()))), 2200);
+    },
+    strum() { guitar.rotation.z = 0.1; guitar.userData.strum = 1; },
+    radio,
+    /** called whenever /api/live refreshes */
+    setLive(d: { commits: { repo: string; msg: string; at: string }[]; stars: number; weather: { local: string } | null }) {
+      const c = d.commits[0];
+      const ago = (iso: string) => { const m = Math.max(1, Math.round((Date.now() - +new Date(iso)) / 60000)); return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+      if (c) {
+        swapMap(news, P.newspaper(`“${c.msg}”`, `in ${c.repo} · ${ago(c.at)}`, new Date().toDateString()));
+        swapMap(menu, P.tv(["Now cooking", c.repo, ago(c.at)]));
+      }
+      swapMap(mailbox, P.mailbox(d.stars));
+      if (d.weather) { const k = new Date(d.weather.local); if (!isNaN(+k)) swapMap(calendar, P.calendar(...fmtDay(k))); }
+    },
     fx,
     setNight(n: number) {
       (fx.material as THREE.ShaderMaterial).uniforms.uNight.value = n;
