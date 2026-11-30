@@ -545,8 +545,8 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
       {/* ───────── room captions ───────── */}
       <section data-room="yard" className="pointer-events-none fixed inset-x-0 top-24 z-20 flex flex-col items-center px-6 text-center">
         <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-[#c2502e]">{profile.role}</p>
-        <h1 className="mt-1 text-[clamp(3.2rem,8.5vw,7.5rem)] leading-[0.9]" style={hand2}>Welcome to my home!</h1>
-        <p className="mt-2 max-w-lg text-[15px] leading-relaxed">I&apos;m <b>{profile.name}</b>, a developer from {profile.location}. Walk through this hand-drawn house: every room is part of my work, and almost everything in it does something.</p>
+        <p className="mt-1 text-[clamp(3.2rem,8.5vw,7.5rem)] leading-[0.9]" style={hand2}>Welcome to my home!</p>
+        <p className="mt-2 max-w-lg text-[15px] leading-relaxed">I&apos;m <b>Deo Saju</b> ({profile.name}), a developer from {profile.location}. Walk through this hand-drawn house: every room is part of my work, and almost everything in it does something.</p>
         <p className="mt-5 inline-flex items-center gap-3 border-2 border-[#141414] bg-[#fffdf8] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.3em] shadow-[3px_3px_0_#141414]">{touch ? <>swipe up to walk in · hold &amp; drag to look</> : <><span className="mouse" /> scroll or hold W to walk in</>}</p>
       </section>
 
