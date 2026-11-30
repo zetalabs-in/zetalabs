@@ -31,7 +31,7 @@ export function inkify(mat: THREE.MeshStandardMaterial) {
   return mat;
 }
 
-export type HotKind = "book" | "frame" | "card" | "dish" | "lamp" | "cat" | "swing" | "fan" | "tv" | "magnet" | "pond" | "room" | "menu" | "cycle" | "rain" | "clock" | "well";
+export type HotKind = "book" | "frame" | "card" | "dish" | "lamp" | "cat" | "swing" | "fan" | "tv" | "magnet" | "pond" | "room" | "menu" | "cycle" | "rain" | "clock" | "well" | "archive";
 export interface Hot { obj: THREE.Object3D; id: string | number; kind: HotKind; hint: string; mats: THREE.MeshStandardMaterial[] }
 export interface Dish { id: string; lid: THREE.Group; reveal: THREE.Object3D; open: number; target: number; lab: THREE.Sprite }
 
@@ -50,7 +50,7 @@ export const ROOMS = [
   { id: "dining", name: "Dining", rect: [6, 0, 6, 6] },
 ] as const;
 
-export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
+export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[], archive: ChronicleEvent[] = []) {
   const g = new THREE.Group();
   scene.add(g);
   const roof = new THREE.Group();
@@ -344,7 +344,7 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
   item(P.pot(7), 0.7, shelfX + 0.12, FY + 0.18 + 3 * 0.72, 4.8, Math.PI / 2, 0x5f9b4b);
   // tv wall
   box(0.1, 1.05, 1.8, mats.dark, 5.85, FY + 1.55, 2.6);
-  const tvLines = [["My numbers", ...stats.map((s) => `${s.k}  ${s.v}`)], ["Repos on GitHub", `${events.length} public`, `since ${new Date(events[0]?.created ?? Date.now()).getFullYear()}`, "and counting"]];
+  const tvLines = [["My numbers", ...stats.map((s) => `${s.k}  ${s.v}`)], ["Repos on GitHub", `${events.length + archive.length} public`, `${events.length} this year`, `${archive.length} in the archive`]];
   const tvProps = tvLines.map((l) => P.tv(l));
   const tv = item(tvProps[0], 1.0, 5.78, FY + 1.03, 2.6, -Math.PI / 2);
   hot(tv, "tv", "tv", "change the channel");
@@ -486,6 +486,33 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
   for (const x of [-11.4, 11.4]) item(P.pot(x), 1.1, x, FY, -6.6, 0.4, 0xc0603a);
   item(P.hangingLamp(), 0.8, -4, FY + H - 0.8, -8, 0); item(P.hangingLamp(), 0.8, 4, FY + H - 0.8, -8, 0);
 
+  /* ───────── the archive trunk (projects before 2026) ───────── */
+  const trunk = new THREE.Group();
+  trunk.position.set(-10.75, FY, -9.35);
+  g.add(trunk);
+  const tw = 1.15, td = 0.62, th = 0.55;
+  box(tw, th, td, mats.teak, 0, th / 2, 0, 0, trunk);
+  box(tw + 0.04, 0.06, td + 0.04, mats.teak, 0, 0.03, 0, 0, trunk); // plinth rim
+  for (const x of [-tw / 2 + 0.12, tw / 2 - 0.12]) box(0.06, th + 0.01, td + 0.015, mats.brass, x, th / 2, 0, 0, trunk); // straps
+  for (const s of [-1, 1]) cyl(0.035, 0.035, 0.22, mats.brass, s * (tw / 2 + 0.02), th * 0.62, 0, 8, trunk).rotation.x = Math.PI / 2; // handles
+  item(P.tag("ARCHIVE", `${archive.length} projects · before 2026`), 0.24, 0, 0.17, td / 2 + 0.012, 0, 0xf5e6c8, trunk);
+  item(P.papers(), 0.3, 0, th - 0.18, -0.02, 0, 0xffffff, trunk);
+  const lid = new THREE.Group();
+  lid.position.set(0, th, -td / 2); // hinge along the back edge
+  trunk.add(lid);
+  box(tw + 0.02, 0.12, td + 0.02, mats.teak, 0, 0.06, td / 2, 0, lid);
+  box(tw - 0.1, 0.05, td - 0.12, mats.teak, 0, 0.14, td / 2, 0, lid);
+  for (const x of [-tw / 2 + 0.12, tw / 2 - 0.12]) box(0.06, 0.13, td + 0.035, mats.brass, x, 0.065, td / 2, 0, lid);
+  box(0.12, 0.1, 0.03, mats.brass, 0, -0.02, td + 0.015, 0, lid); // latch
+  hot(trunk, "archive", "archive", `open the archive (${archive.length} older projects)`);
+  let trunkOpen = false, lidA = 0;
+  ticks.push((t, dt) => {
+    const target = trunkOpen ? 1.45 : trunk.userData.hovered ? 0.38 + Math.sin(t * 6) * 0.03 : 0;
+    lidA += (target - lidA) * Math.min(1, dt * 6);
+    lid.rotation.x = -lidA;
+  });
+  item(P.pot(41), 0.9, -11.6, FY, -8.2, 0.5, 0x5f9b4b);
+
   /* ───────── KITCHEN ───────── */
   box(0.65, 0.9, 5.4, mats.counter, 11.6, FY + 0.45, -3.2);
   box(0.66, 0.04, 5.42, M(0x2a2a2a), 11.6, FY + 0.92, -3.2);
@@ -525,7 +552,7 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
   item(P.pot(31), 1.0, 11.4, FY, 5.4, 0.4, 0x5f9b4b);
   const dishList: Dish[] = [];
   dishes.forEach((d, i) => {
-    const z = tz - 1.4 + i * 0.7, x = tx + (i % 2 ? 0.28 : -0.28);
+    const z = tz - 1.5 + i * (3.0 / Math.max(1, dishes.length - 1)), x = tx + (i % 2 ? 0.28 : -0.28);
     const grp = new THREE.Group(); grp.position.set(x, tY + 0.04, z); g.add(grp);
     cyl(0.22, 0.17, 0.03, mats.white, 0, 0.015, 0, 24, grp);
     const pl = item(P.plate(d.glyph), 0.34, 0, 0.035, 0, 0, d.color, grp);
@@ -675,6 +702,7 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
     fanToggle() { fanSpeed = fanSpeed > 4 ? 0 : fanSpeed + 2.5; return fanSpeed; },
     tvNext() { const m = tv.material as THREE.MeshStandardMaterial; m.map = m.map === tvProps[0].tex ? tvProps[1].tex : tvProps[0].tex; },
     feedFish() { fishBoost = 3; },
+    setTrunk(open: boolean) { trunkOpen = open; },
     fx,
     setNight(n: number) {
       (fx.material as THREE.ShaderMaterial).uniforms.uNight.value = n;

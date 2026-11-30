@@ -443,7 +443,7 @@ export const P = {
   nameplate: () => prop(1024, 300, (p, g, w, h) => {
     p.w(7).rect(20, 20, w - 40, h - 40, W).w(3).rect(40, 40, w - 80, h - 80);
     p.text("Welcome to my home", w / 2, h / 2 + 10, 96);
-    p.text("— ZetaLabs —", w / 2, h / 2 + 74, 50);
+    p.text("— deo.saju · ZetaLabs —", w / 2, h / 2 + 74, 50);
     for (const x of [64, w - 64]) p.circle(x, 64, 8, INK);
   }, 71),
   tv: (lines: string[]) => prop(800, 470, (p, g, w, h) => {
@@ -523,6 +523,19 @@ export const P = {
     }
     p.w(8).line(128, 70, 128, 200).w(3).line(128, 72, 106, 26).line(128, 72, 150, 26);
   }, 103),
+  tag: (title: string, sub: string) => prop(640, 260, (p) => {
+    p.w(6).rect(16, 16, 608, 228, W).w(2.5).rect(34, 34, 572, 192);
+    p.text(title, 320, 120, 78).text(sub, 320, 186, 40);
+    p.circle(60, 60, 9, INK).circle(580, 60, 9, INK);
+  }, 107),
+  papers: () => prop(512, 256, (p) => {
+    p.w(4);
+    for (let k = 0; k < 6; k++) {
+      const x = 30 + k * 75, y = 30 + (k % 3) * 16;
+      p.rect(x, y, 120, 210, W);
+      p.w(1.6); for (let l = 0; l < 6; l++) p.line(x + 14, y + 30 + l * 26, x + 100, y + 30 + l * 26, 1); p.w(4);
+    }
+  }, 109),
   steam: () => prop(128, 256, (p, g) => {
     p.w(5);
     g.beginPath(); g.moveTo(64, 250); g.bezierCurveTo(18, 190, 110, 150, 64, 100); g.bezierCurveTo(26, 60, 96, 40, 64, 6); g.stroke();

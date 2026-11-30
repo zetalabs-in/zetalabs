@@ -11,6 +11,7 @@ import { Sketch } from "./sketch";
 import { ROOMS, type Hot } from "./house";
 import { setHand } from "./ink";
 import { Sfx } from "./sound";
+import ArchiveSheet from "./ArchiveSheet";
 
 const SCROLL_VH = 1700;
 const ORDER: { id: RoomId; name: string; short: string }[] = [
@@ -30,6 +31,7 @@ type Modal =
   | { kind: "skill"; i: number }
   | { kind: "frame"; i: number }
   | { kind: "card"; i: number }
+  | { kind: "archive" }
   | null;
 
 function Cutlery({ kind }: { kind: "fork" | "knife" | "spoon" }) {
@@ -74,7 +76,7 @@ const Kicker = ({ children }: { children: React.ReactNode }) => <p className='fo
 const H2 = ({ children }: { children: React.ReactNode }) => <h2 className='mt-1 text-4xl leading-none md:text-5xl' style={HAND}>{children}</h2>;
 const Hint = ({ children }: { children: React.ReactNode }) => <p className='mt-3 font-mono text-[10px] uppercase tracking-widest text-neutral-500'>{children}</p>;
 
-export default function Experience({ events, hand }: { events: ChronicleEvent[]; hand: string }) {
+export default function Experience({ events, archive, hand }: { events: ChronicleEvent[]; archive: ChronicleEvent[]; hand: string }) {
   const mount = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const wipe = useRef<HTMLDivElement>(null);
@@ -106,7 +108,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
   useEffect(() => { sfx.current.enable(sound); try { localStorage.setItem("home-sound", sound ? "1" : "0"); } catch { /* private mode */ } }, [sound]);
 
   const modalRef = useRef<Modal>(null);
-  useEffect(() => { modalRef.current = modal; }, [modal]);
+  useEffect(() => { modalRef.current = modal; world.current?.house.setTrunk(modal?.kind === "archive"); }, [modal]);
 
   const n = events.length;
   const latest = useMemo(() => [...events].sort((a, b) => +new Date(b.pushed) - +new Date(a.pushed))[0], [events]);
@@ -161,7 +163,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate = false;
       el.appendChild(renderer.domElement);
-      const w = new World(events);
+      const w = new World(events, archive);
       world.current = w;
       w.userColour = 0;
       if (process.env.NODE_ENV !== "production") (window as unknown as { __home: World }).__home = w;
@@ -202,6 +204,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
           case "book": S.page(); setModal({ kind: "skill", i: h.id as number }); break;
           case "frame": S.page(); setModal({ kind: "frame", i: h.id as number }); break;
           case "card": S.page(); setModal({ kind: "card", i: h.id as number }); break;
+          case "archive": S.whoosh(); setModal({ kind: "archive" }); break;
           case "menu": { const i = events.findIndex((x) => x.name === h.id); if (i >= 0) setModal({ kind: "card", i }); break; }
           case "lamp": S.chime(); say(H.toggleLamp() ? "ശുഭം. lamp lit ✦" : "lamp out", cx, cy); break;
           case "cat": S.meow(); H.wakeCat(); say("meow~ (Kuttu says hi)", cx, cy); break;
@@ -326,7 +329,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       sketch?.dispose();
       if (renderer) { renderer.dispose(); renderer.domElement.remove(); }
     };
-  }, [events, hand, goRoom, say]);
+  }, [events, archive, hand, goRoom, say]);
 
   const ev = events[Math.min(card, n - 1)];
   const dishHover = hover?.kind === "dish" ? dishes.find((d) => d.id === hover.id) : undefined;
@@ -477,16 +480,18 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
               <p className="mt-2 text-[15px]">{ev.description}</p>
               <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px]">
                 <span className="border-2 border-[#141414] bg-[#ffd84d] px-2 py-0.5">{ev.language}</span>
+                <span className="border-2 border-[#141414] px-2 py-0.5">@{ev.owner}</span>
                 <span className="border-2 border-[#141414] px-2 py-0.5">last push {fmt(ev.pushed)}</span>
               </div>
               <div className="mt-4 flex gap-2">
                 <button onClick={() => setModal({ kind: "card", i: card })} className={btn}>details</button>
                 <a href={ev.url} target="_blank" rel="noreferrer" className={btnDark}>GitHub ↗</a>
+                <button onClick={() => setModal({ kind: "archive" })} className={btn}>archive ({archive.length})</button>
               </div>
             </div>
           )}
           <div className={`${box} hidden flex-1 p-3 md:block`}>
-            <div className="mb-1 flex items-baseline justify-between"><span className="text-2xl leading-none" style={hand2}>timeline</span><span className="font-mono text-[9px] uppercase tracking-widest text-neutral-500">live from github.com/{profile.github}</span></div>
+            <div className="mb-1 flex items-baseline justify-between"><span className="text-2xl leading-none" style={hand2}>timeline</span><span className="font-mono text-[9px] uppercase tracking-widest text-neutral-500">2026 · live from GitHub · older ones are in the trunk</span></div>
             <div className="relative flex items-center justify-between gap-1 overflow-x-auto pt-2">
               <div className="absolute inset-x-2 top-[19px] h-0.5 bg-[#141414]" />
               {events.map((e, i) => (
@@ -538,7 +543,8 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       </section>
 
       {/* modals */}
-      {modal && (
+      {modal?.kind === "archive" && <ArchiveSheet items={archive} onClose={() => setModal(null)} />}
+      {modal && modal.kind !== "archive" && (
         <div data-ui className="fixed inset-0 z-[55] grid place-items-center bg-[#141414]/30 p-6 backdrop-blur-[2px]" onClick={() => setModal(null)}>
           <div className={`${box} sheet relative w-full max-w-lg p-8`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <span className="tape -left-4 -top-3 -rotate-12" /><span className="tape -right-4 -top-3 rotate-12" />
@@ -566,6 +572,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
               <p className="mt-3 text-[16px] leading-relaxed">{e.description}</p>
               <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px]">
                 <span className="border-2 border-[#141414] bg-[#ffd84d] px-2 py-0.5">{e.language}</span>
+                <span className="border-2 border-[#141414] px-2 py-0.5">@{e.owner}</span>
                 <span className="border-2 border-[#141414] px-2 py-0.5">last push {fmt(e.pushed)}</span>
                 {e.stars > 0 && <span className="border-2 border-[#141414] px-2 py-0.5">★ {e.stars}</span>}
               </div>

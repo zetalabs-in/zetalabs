@@ -15,7 +15,7 @@ export class World {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(64, 1, 0.2, 300); // tighter near/far = more depth precision, less floor flicker
   house: House;
-  keys: { p: THREE.Vector3; l: THREE.Vector3; room: RoomId }[] = [];
+  keys: { p: THREE.Vector3; l: THREE.Vector3; room: RoomId; card?: number }[] = [];
   posCurve: THREE.CatmullRomCurve3;
   lookCurve: THREE.CatmullRomCurve3;
   ranges: Record<string, [number, number]> = {};
@@ -36,7 +36,7 @@ export class World {
   private bgInk = new THREE.Color(0xffffff);
   private bgCol = new THREE.Color(0x9da2a6);
 
-  constructor(public events: ChronicleEvent[]) {
+  constructor(public events: ChronicleEvent[], archive: ChronicleEvent[] = []) {
     this.scene.background = new THREE.Color(0xffffff);
     this.scene.add(this.hemi, this.sun);
     this.sun.position.set(18, 30, 16);
@@ -45,7 +45,7 @@ export class World {
     const sc = this.sun.shadow.camera;
     sc.left = -22; sc.right = 22; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 90;
     this.sun.shadow.bias = -0.0008;
-    this.house = buildHouse(this.scene, events);
+    this.house = buildHouse(this.scene, events, archive);
     this.house.hots.forEach((h) => this.hotByObj.set(h.obj, h));
 
     const K = (p: THREE.Vector3, l: THREE.Vector3, room: RoomId) => this.keys.push({ p, l, room });
@@ -71,11 +71,13 @@ export class World {
     K(V(-8.8, E, 2.0), V(-9, 1.8, 6), "reading");
     K(V(-8.0, E, 0.4), V(-6, 1.9, 0.6), "reading");
     K(V(-9.0, E, -3.6), V(-9.2, 1.6, -8), "reading");
-    // projects hall – one stop per card
+    // projects hall – the archive trunk, then one stop per card
+    K(V(-9.3, E, -7.4), V(-10.9, 0.95, -9.4), "projects");
     K(V(-9.2, E, -7.3), V(-7, 2.0, -9.5), "projects");
     events.forEach((_, i) => {
       const x = this.house.cardX(i);
       K(V(x - 1.1, E, -6.9), V(x + 0.4, FY + 1.5, -9.5), "projects");
+      this.keys[this.keys.length - 1].card = i;
     });
     // kitchen
     K(V(9, E, -7.5), V(9, 1.7, -3), "kitchen");
@@ -93,7 +95,7 @@ export class World {
       const p = i * step;
       const r = this.ranges[k.room];
       this.ranges[k.room] = r ? [r[0], p + step * 0.5] : [Math.max(0, p - step * 0.5), p + step * 0.5];
-      if (k.room === "projects" && i > 0 && this.keys[i - 1].room === "projects") this.cardP.push(p);
+      if (k.card !== undefined) this.cardP[k.card] = p;
     });
     this.ranges.plan = [FINALE + 0.02, 1.01];
   }
