@@ -259,7 +259,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       let lastHover: Hot | null = null;
       let shadowsDone = false;
       let first = true;
-      let nightV = 0, reveal = 0, revealT = -1, lastReveal = -10;
+      let nightV = 0;
 
       const tick = () => {
         raf = requestAnimationFrame(tick);
@@ -273,8 +273,9 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
         let white = 0;
         const j = jumpRef.current;
         if (j) {
-          j.t = Math.min(2, j.t + dt * 3.4);
-          white = j.t <= 1 ? j.t : 2 - j.t;
+          j.t = Math.min(2, j.t + dt * 2.6);
+          const k = j.t <= 1 ? j.t : 2 - j.t;
+          white = k * k * (3 - 2 * k);
           if (j.t >= 1 && j.to >= 0) { window.scrollTo({ top: j.to * max, behavior: "instant" as ScrollBehavior }); pS = j.to; j.to = -1; }
           if (j.t >= 2) jumpRef.current = null;
         }
@@ -309,14 +310,10 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
           s.style.pointerEvents = k > 0.6 ? "" : "none";
         }
 
-        if (f.room !== last.room) {
-          if (f.room !== "plan" && !reduced && t - lastReveal > 1.6 && Math.abs(target - pS) < 0.02) { revealT = t; lastReveal = t; sfx.current.scribble(); }
-        }
         if (f.room !== last.room || f.card !== last.card) { last = { room: f.room, card: f.card }; setRoom(f.room); setCard(f.card); }
-        if (revealT >= 0) { reveal = 0.3 + 0.7 * Math.min(1, (t - revealT) / 0.65); if (reveal >= 1) revealT = -1; } else reveal = 1;
         // shadows only matter once colour shows
         if (f.mix > 0.01) { renderer!.shadowMap.needsUpdate = !shadowsDone; shadowsDone = true; }
-        sketch!.render(w.scene, w.camera, f.mix, nightV, reveal, w.house.fx);
+        sketch!.render(w.scene, w.camera, f.mix, nightV, 1, w.house.fx);
         if (first) { first = false; setTimeout(() => setReady(true), 250); }
       };
       tick();

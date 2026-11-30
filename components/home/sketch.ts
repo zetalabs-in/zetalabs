@@ -76,9 +76,7 @@ export class Sketch {
           vec3 cs = pow(clamp(col, 0.0, 1.0), vec3(1.0/2.2));
           vec3 paper = vec3(0.985, 0.978, 0.962);
           vec3 ink = vec3(0.07, 0.07, 0.08);
-          // pencil sketch-in: strokes appear in noisy patches as uReveal goes 0 → 1
-          float nz = 0.55*hash(floor(vUv*uRes/46.0)) + 0.3*hash(floor(vUv*uRes/9.0)) + 0.15*hash(floor(vUv*uRes/2.0));
-          float lr = smoothstep(nz - 0.04, nz + 0.04, uReveal * 1.15);
+          float lr = 1.0;
           vec3 day = mix(mix(paper, paper * tone * cs, lr), ink, line * lr);
           // night: navy paper, chalky lines
           float cl = dot(cs, vec3(0.299,0.587,0.114));
