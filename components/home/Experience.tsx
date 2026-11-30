@@ -10,7 +10,7 @@ import { World, FINALE, type RoomId } from "./world";
 import { Sketch } from "./sketch";
 import { ROOMS, type Hot } from "./house";
 import { setHand } from "./ink";
-import { Sfx } from "./sound";
+import { Sfx, Music } from "./sound";
 import ArchiveSheet from "./ArchiveSheet";
 
 const SCROLL_VH = 1700;
@@ -100,6 +100,14 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
   const [ranges, setRanges] = useState<Record<string, [number, number]>>({});
   const [night, setNight] = useState(false);
   const [sound, setSound] = useState(false);
+  const [music, setMusic] = useState(false);
+  const musicRef = useRef<Music | null>(null);
+  useEffect(() => {
+    if (!music) { musicRef.current?.stop(); return; }
+    if (!musicRef.current) musicRef.current = new Music(sfx.current);
+    musicRef.current.start();
+  }, [music]);
+  useEffect(() => () => musicRef.current?.stop(), []);
   const touch = useSyncExternalStore(noopSub, () => window.matchMedia("(pointer: coarse)").matches, () => false);
   const [looking, setLooking] = useState(false);
   const sfx = useRef(new Sfx());
@@ -125,6 +133,8 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
   // keyboard: ← → / j k rooms, c colour, m map, esc close
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const tg = e.target as HTMLElement;
+      if (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA") return;
       if (e.key === "Escape") return setModal(null);
       if (modalRef.current) return;
       const i = ORDER.findIndex((o) => o.id === room);
@@ -133,7 +143,8 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
       else if (e.key === "c") setColour((c) => !c);
       else if (e.key === "m") setMapOpen((m) => !m);
       else if (e.key === "n") setNight((v) => !v);
-      else if (e.key === "s") setSound((v) => !v);
+      else if (e.key === "o") setSound((v) => !v);
+      else if (e.key === "p") setMusic((v) => !v);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -250,6 +261,21 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
       window.addEventListener("touchmove", onTM, { passive: false });
       window.addEventListener("touchend", onTE);
       cleanups.push(() => { window.removeEventListener("touchstart", onTS); window.removeEventListener("touchmove", onTM); window.removeEventListener("touchend", onTE); });
+      // keyboard walking: W/S along the path, A/D to look, Shift to run
+      const held = new Set<string>();
+      const kd = (e: KeyboardEvent) => {
+        const tg = e.target as HTMLElement;
+        if (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+        const k = e.key.toLowerCase();
+        if (["w", "a", "s", "d", "shift"].includes(k)) held.add(k);
+      };
+      const ku = (e: KeyboardEvent) => held.delete(e.key.toLowerCase());
+      const kb = () => held.clear();
+      window.addEventListener("keydown", kd);
+      window.addEventListener("keyup", ku);
+      window.addEventListener("blur", kb);
+      cleanups.push(() => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", kb); });
+      let keyLook = 0;
       window.addEventListener("pointermove", onMove);
       document.addEventListener("pointerleave", onLeave);
       window.addEventListener("click", onClick);
@@ -266,7 +292,8 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
 
       const tick = () => {
         raf = requestAnimationFrame(tick);
-        const dt = Math.min(clock.getDelta(), 0.05);
+        const rawDt = clock.getDelta();
+        const dt = Math.min(rawDt, 0.05);
         const t = clock.elapsedTime;
         const max = document.documentElement.scrollHeight - innerHeight;
         const target = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
@@ -285,9 +312,14 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
 
         sm.x += (ptr.x - sm.x) * 0.05;
         sm.y += (ptr.y - sm.y) * 0.05;
+        const walk = (held.has("w") ? 1 : 0) - (held.has("s") ? 1 : 0);
+        if (walk && !modalRef.current && !jumpRef.current) window.scrollBy({ top: walk * innerHeight * (held.has("shift") ? 2.8 : 1.1) * Math.min(rawDt, 0.25), behavior: "instant" as ScrollBehavior });
+        const turn = (held.has("d") ? 1 : 0) - (held.has("a") ? 1 : 0);
+        keyLook += (turn * 2.4 - keyLook) * Math.min(1, dt * 2.6);
+        if (musicRef.current) musicRef.current.night = nightV;
         nightV += ((nightRef.current ? 1 : 0) - nightV) * Math.min(1, dt * 2.5);
         w.night = nightV;
-        const f = w.update(pS, dt, t, sm, reduced);
+        const f = w.update(pS, dt, t, { x: sm.x + keyLook, y: sm.y }, reduced);
 
         const h = jumpRef.current ? null : w.pick(ndc);
         w.hover = h;
@@ -376,12 +408,16 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
           </span>
         </button>
         <div className="flex items-center gap-2 md:gap-3">
-          <button onClick={() => setColour((c) => !c)} className={`${btn} flex items-center gap-2`} aria-pressed={colour} title="toggle ink / colour (c)">
+          <button onClick={() => setColour((c) => !c)} className={`${btn} hidden items-center gap-2 sm:flex`} aria-pressed={colour} title="toggle ink / colour (c)">
             <span className={`inline-block h-3 w-3 rounded-full border-2 border-[#141414] ${colour ? "bg-[#c2502e]" : "bg-white"}`} />
             {colour ? "colour" : "ink"}
           </button>
           <button onClick={() => setNight((v) => !v)} className={btn} aria-pressed={night} title="day / night (n)">{night ? "☀ day" : "☾ night"}</button>
-          <button onClick={() => setSound((v) => !v)} className={`${btn} hidden sm:block`} aria-pressed={sound} title="sound (s)">{sound ? "♪ on" : "♪ off"}</button>
+          <button onClick={() => setMusic((v) => !v)} className={`${btn} flex items-center gap-1.5`} aria-pressed={music} title="music (p)">
+            <span className={`inline-flex h-3 items-end gap-[2px] ${music ? "eq" : ""}`} aria-hidden>{[0, 1, 2].map((i) => <span key={i} className="w-[3px] bg-current" style={{ height: music ? undefined : 4, animationDelay: `${i * 0.15}s` }} />)}</span>
+            {music ? "music" : "music"}
+          </button>
+          <button onClick={() => setSound((v) => !v)} className={`${btn} hidden sm:block`} aria-pressed={sound} title="sound effects (o)">{sound ? "fx on" : "fx off"}</button>
           <button onClick={() => setMapOpen((m) => !m)} className={btn} title="floor plan (m)">{mapOpen ? "hide map" : "map"}</button>
         </div>
       </header>
@@ -405,7 +441,7 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
         <aside data-ui className={`${box} fixed bottom-6 right-4 z-40 w-[220px] p-3 md:right-6 md:w-[260px]`} style={{ rotate: "0.6deg" }}>
           <div className="mb-1 flex items-baseline justify-between">
             <span className="text-2xl leading-none" style={hand2}>floor plan</span>
-            <span className="font-mono text-[9px] uppercase tracking-widest text-neutral-500">← → to walk</span>
+            <span className="font-mono text-[9px] uppercase tracking-widest text-neutral-500">{touch ? "tap a room" : "W walk · A/D look"}</span>
           </div>
           <svg viewBox="-12.6 -10.4 25.2 21" className="w-full" style={{ overflow: "visible" }}>
             <rect x="-12" y="-6" width="24" height="16" fill="#fff" stroke="#141414" strokeWidth="0.25" />
@@ -438,7 +474,7 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
         <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-[#c2502e]">{profile.role}</p>
         <h1 className="mt-1 text-[clamp(3.2rem,8.5vw,7.5rem)] leading-[0.9]" style={hand2}>Welcome to my home!</h1>
         <p className="mt-2 max-w-lg text-[15px] leading-relaxed">I&apos;m <b>{profile.name}</b>, a developer from {profile.location}. Walk through this hand-drawn house: every room is part of my work, and almost everything in it does something.</p>
-        <p className="mt-5 inline-flex items-center gap-3 border-2 border-[#141414] bg-[#fffdf8] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.3em] shadow-[3px_3px_0_#141414]">{touch ? <>swipe up to walk in · hold &amp; drag to look</> : <><span className="mouse" /> scroll to walk in</>}</p>
+        <p className="mt-5 inline-flex items-center gap-3 border-2 border-[#141414] bg-[#fffdf8] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.3em] shadow-[3px_3px_0_#141414]">{touch ? <>swipe up to walk in · hold &amp; drag to look</> : <><span className="mouse" /> scroll or hold W to walk in</>}</p>
       </section>
 
       <RoomCap id="porch" className="bottom-4 left-3 right-3 md:right-auto md:bottom-10 max-w-md md:left-48" tilt={-1.2}>
@@ -602,6 +638,8 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
         @keyframes cardin { from { transform: translateY(10px) rotate(-3deg); opacity: 0; } }
         .sheet { animation: sheet .35s cubic-bezier(.2,1.2,.4,1) both; }
         @keyframes sheet { from { transform: translateY(20px) rotate(-2deg) scale(.96); opacity: 0; } }
+        .eq > span { animation: eq .9s ease-in-out infinite alternate; }
+        @keyframes eq { 0% { height: 3px; } 50% { height: 11px; } 100% { height: 5px; } }
         .tape { position:absolute; width:84px; height:26px; background: rgba(255,216,77,.75); border:1.5px solid rgba(20,20,20,.35); }
         .mouse { width:16px; height:26px; border:2px solid #141414; border-radius:10px; position:relative; }
         .mouse::after { content:""; position:absolute; left:50%; top:5px; width:2px; height:6px; background:#141414; transform:translateX(-50%); animation: wheel 1.4s ease-in-out infinite; }
