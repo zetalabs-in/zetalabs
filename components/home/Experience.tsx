@@ -3,6 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 const noopSub = () => () => {};
+
+/** hours (0–24) on Kochi's clock */
+function kochiHours(ts: number) {
+  const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(new Date(ts));
+  const h = Number(p.find((x) => x.type === "hour")?.value ?? 12) % 24, m = Number(p.find((x) => x.type === "minute")?.value ?? 0);
+  return h + m / 60;
+}
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** darkness from Kochi's real sunrise/sunset: dawn fades in over the hour around sunrise, dusk over the hour after sunset */
+function kochiDarkness(ts: number, rise: number, set: number) {
+  const h = kochiHours(ts);
+  return 1 - smooth(rise - 0.5, rise + 0.5, h) + smooth(set - 0.1, set + 0.9, h);
+}
+const hoursOf = (iso: string, fallback: number) => (iso && iso.length >= 16 ? Number(iso.slice(11, 13)) + Number(iso.slice(14, 16)) / 60 : fallback);
 import * as THREE from "three";
 import type { ChronicleEvent } from "@/lib/github-timeline";
 import { dishes, frames, profile, skills, stats } from "@/content/portfolio";
@@ -10,7 +24,9 @@ import { World, FINALE, type RoomId } from "./world";
 import { Sketch } from "./sketch";
 import { ROOMS, type Hot } from "./house";
 import { setHand } from "./ink";
-import { Sfx } from "./sound";
+import { Sfx, Music } from "./sound";
+import ArchiveSheet from "./ArchiveSheet";
+import type { LiveData } from "@/app/api/live/route";
 
 const SCROLL_VH = 1700;
 const ORDER: { id: RoomId; name: string; short: string }[] = [
@@ -30,6 +46,8 @@ type Modal =
   | { kind: "skill"; i: number }
   | { kind: "frame"; i: number }
   | { kind: "card"; i: number }
+  | { kind: "archive" }
+  | { kind: "news" }
   | null;
 
 function Cutlery({ kind }: { kind: "fork" | "knife" | "spoon" }) {
@@ -74,7 +92,7 @@ const Kicker = ({ children }: { children: React.ReactNode }) => <p className='fo
 const H2 = ({ children }: { children: React.ReactNode }) => <h2 className='mt-1 text-4xl leading-none md:text-5xl' style={HAND}>{children}</h2>;
 const Hint = ({ children }: { children: React.ReactNode }) => <p className='mt-3 font-mono text-[10px] uppercase tracking-widest text-neutral-500'>{children}</p>;
 
-export default function Experience({ events, hand }: { events: ChronicleEvent[]; hand: string }) {
+export default function Experience({ events, archive, hand }: { events: ChronicleEvent[]; archive: ChronicleEvent[]; hand: string }) {
   const mount = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const wipe = useRef<HTMLDivElement>(null);
@@ -96,17 +114,63 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
   const [rain, setRain] = useState(false);
   const [bubble, setBubble] = useState<{ text: string; x: number; y: number; id: number } | null>(null);
   const [ranges, setRanges] = useState<Record<string, [number, number]>>({});
-  const [night, setNight] = useState(false);
+  const [dayMode, setDayMode] = useState<"auto" | "day" | "night">("auto");
+  const [sun, setSun] = useState({ rise: 6.4, set: 18.1 }); // typical Kochi times until the live feed answers
   const [sound, setSound] = useState(false);
+  const [music, setMusic] = useState(false);
+  const [live, setLive] = useState<LiveData | null>(null);
+  const liveRef = useRef<LiveData | null>(null);
+  const rainTouched = useRef(false);
+  // day/night follows Kochi's real clock; the button cycles auto → day → night
+  const toggleNight = useCallback(() => setDayMode((m) => (m === "auto" ? "day" : m === "day" ? "night" : "auto")), []);
+  const toggleRain = useCallback(() => { rainTouched.current = true; setRain((v) => !v); }, []);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const kochiDark = useMemo(() => kochiDarkness(now, sun.rise, sun.set), [now, sun]);
+  const nightTarget = dayMode === "auto" ? kochiDark : dayMode === "night" ? 1 : 0;
+  const night = nightTarget > 0.5;
+  // live data: GitHub activity + Kochi weather, refreshed every 5 minutes while the tab is visible
+  useEffect(() => {
+    let last = 0;
+    const pull = async () => {
+      if (document.hidden) return;
+      try {
+        const r = await fetch("/api/live", { cache: "no-store" });
+        if (!r.ok) return;
+        const d = (await r.json()) as LiveData;
+        last = Date.now();
+        liveRef.current = d;
+        setLive(d);
+        world.current?.house.setLive(d);
+        if (d.weather) {
+          setSun({ rise: hoursOf(d.weather.sunrise, 6.4), set: hoursOf(d.weather.sunset, 18.1) });
+          if (!rainTouched.current) setRain(d.weather.rain);
+        }
+      } catch { /* offline: keep what we have */ }
+    };
+    void pull();
+    const t = setInterval(pull, 5 * 60 * 1000);
+    const vis = () => { if (!document.hidden && Date.now() - last > 5 * 60 * 1000) void pull(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, []);
+  const musicRef = useRef<Music | null>(null);
+  useEffect(() => {
+    if (!music) { musicRef.current?.stop(); return; }
+    if (!musicRef.current) musicRef.current = new Music(sfx.current);
+    musicRef.current.start();
+  }, [music]);
+  useEffect(() => () => musicRef.current?.stop(), []);
   const touch = useSyncExternalStore(noopSub, () => window.matchMedia("(pointer: coarse)").matches, () => false);
   const [looking, setLooking] = useState(false);
   const sfx = useRef(new Sfx());
-  const nightRef = useRef(false);
-  useEffect(() => { nightRef.current = night; sfx.current.chime(); }, [night]);
+  const nightRef = useRef(0);
+  useEffect(() => { nightRef.current = nightTarget; }, [nightTarget]);
+  useEffect(() => { sfx.current.chime(); world.current?.house.setSwitch(night); }, [night]);
   useEffect(() => { sfx.current.enable(sound); try { localStorage.setItem("home-sound", sound ? "1" : "0"); } catch { /* private mode */ } }, [sound]);
 
   const modalRef = useRef<Modal>(null);
-  useEffect(() => { modalRef.current = modal; }, [modal]);
+  useEffect(() => { modalRef.current = modal; world.current?.house.setTrunk(modal?.kind === "archive"); }, [modal]);
 
   const n = events.length;
   const latest = useMemo(() => [...events].sort((a, b) => +new Date(b.pushed) - +new Date(a.pushed))[0], [events]);
@@ -123,6 +187,8 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
   // keyboard: ← → / j k rooms, c colour, m map, esc close
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const tg = e.target as HTMLElement;
+      if (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA") return;
       if (e.key === "Escape") return setModal(null);
       if (modalRef.current) return;
       const i = ORDER.findIndex((o) => o.id === room);
@@ -130,12 +196,13 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       else if (e.key === "ArrowLeft" || e.key === "j") goRoom(ORDER[Math.max(0, i - 1)].id);
       else if (e.key === "c") setColour((c) => !c);
       else if (e.key === "m") setMapOpen((m) => !m);
-      else if (e.key === "n") setNight((v) => !v);
-      else if (e.key === "s") setSound((v) => !v);
+      else if (e.key === "n") toggleNight();
+      else if (e.key === "o") setSound((v) => !v);
+      else if (e.key === "p") setMusic((v) => !v);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [room, goRoom]);
+  }, [room, goRoom, toggleNight]);
 
   useEffect(() => {
     const el = mount.current;
@@ -161,11 +228,12 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate = false;
       el.appendChild(renderer.domElement);
-      const w = new World(events);
+      const w = new World(events, archive);
       world.current = w;
       w.userColour = 0;
       if (process.env.NODE_ENV !== "production") (window as unknown as { __home: World }).__home = w;
       setRanges({ ...w.ranges });
+      if (liveRef.current) w.house.setLive(liveRef.current);
       sketch = new Sketch(renderer, el.clientWidth * dpr, el.clientHeight * dpr, mobile ? 0 : 4);
       if (mobile) w.sun.shadow.mapSize.set(1024, 1024);
       if (window.innerWidth < 768) setMapOpen(false);
@@ -202,6 +270,16 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
           case "book": S.page(); setModal({ kind: "skill", i: h.id as number }); break;
           case "frame": S.page(); setModal({ kind: "frame", i: h.id as number }); break;
           case "card": S.page(); setModal({ kind: "card", i: h.id as number }); break;
+          case "archive": S.whoosh(); setModal({ kind: "archive" }); break;
+          case "palm": S.whoosh(); H.dropCoconut(h.id as number); setTimeout(() => S.thud(), 650); say("thunk! a coconut 🥥", cx, cy); break;
+          case "radio": S.tune(); setMusic((m) => !m); say(musicRef.current?.playing ? "radio off" : "now playing: veranda lo-fi · raga Mohanam", cx, cy); break;
+          case "switch": S.flick(); setDayMode(nightRef.current > 0.5 ? "day" : "night"); break;
+          case "bell": S.dingDong(); H.wakeCat(); say("ding dong! Kuttu is up", cx, cy); break;
+          case "guitar": S.strum(); H.strum(); say("♪ a little Mohanam riff", cx, cy); break;
+          case "calendar": S.rip(); H.tearCalendar(); say("too far ahead, back to today", cx, cy); break;
+          case "news": S.page(); setModal({ kind: "news" }); break;
+          case "kettle": S.pour(); H.brewChai(); say("chai is ready ☕ strong, extra sugar", cx, cy); break;
+          case "mailbox": S.pop(); say(liveRef.current ? liveRef.current.stars + " GitHub stars in the mailbox ★" : "checking the post…", cx, cy); break;
           case "menu": { const i = events.findIndex((x) => x.name === h.id); if (i >= 0) setModal({ kind: "card", i }); break; }
           case "lamp": S.chime(); say(H.toggleLamp() ? "ശുഭം. lamp lit ✦" : "lamp out", cx, cy); break;
           case "cat": S.meow(); H.wakeCat(); say("meow~ (Kuttu says hi)", cx, cy); break;
@@ -247,6 +325,21 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       window.addEventListener("touchmove", onTM, { passive: false });
       window.addEventListener("touchend", onTE);
       cleanups.push(() => { window.removeEventListener("touchstart", onTS); window.removeEventListener("touchmove", onTM); window.removeEventListener("touchend", onTE); });
+      // keyboard walking: W/S along the path, A/D to look, Shift to run
+      const held = new Set<string>();
+      const kd = (e: KeyboardEvent) => {
+        const tg = e.target as HTMLElement;
+        if (tg.tagName === "INPUT" || tg.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
+        const k = e.key.toLowerCase();
+        if (["w", "a", "s", "d", "shift"].includes(k)) held.add(k);
+      };
+      const ku = (e: KeyboardEvent) => held.delete(e.key.toLowerCase());
+      const kb = () => held.clear();
+      window.addEventListener("keydown", kd);
+      window.addEventListener("keyup", ku);
+      window.addEventListener("blur", kb);
+      cleanups.push(() => { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); window.removeEventListener("blur", kb); });
+      let keyLook = 0;
       window.addEventListener("pointermove", onMove);
       document.addEventListener("pointerleave", onLeave);
       window.addEventListener("click", onClick);
@@ -259,11 +352,12 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       let lastHover: Hot | null = null;
       let shadowsDone = false;
       let first = true;
-      let nightV = 0, reveal = 0, revealT = -1, lastReveal = -10;
+      let nightV = 0;
 
       const tick = () => {
         raf = requestAnimationFrame(tick);
-        const dt = Math.min(clock.getDelta(), 0.05);
+        const rawDt = clock.getDelta();
+        const dt = Math.min(rawDt, 0.05);
         const t = clock.elapsedTime;
         const max = document.documentElement.scrollHeight - innerHeight;
         const target = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
@@ -273,17 +367,23 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
         let white = 0;
         const j = jumpRef.current;
         if (j) {
-          j.t = Math.min(2, j.t + dt * 3.4);
-          white = j.t <= 1 ? j.t : 2 - j.t;
+          j.t = Math.min(2, j.t + dt * 2.6);
+          const k = j.t <= 1 ? j.t : 2 - j.t;
+          white = k * k * (3 - 2 * k);
           if (j.t >= 1 && j.to >= 0) { window.scrollTo({ top: j.to * max, behavior: "instant" as ScrollBehavior }); pS = j.to; j.to = -1; }
           if (j.t >= 2) jumpRef.current = null;
         }
 
         sm.x += (ptr.x - sm.x) * 0.05;
         sm.y += (ptr.y - sm.y) * 0.05;
-        nightV += ((nightRef.current ? 1 : 0) - nightV) * Math.min(1, dt * 2.5);
+        const walk = (held.has("w") ? 1 : 0) - (held.has("s") ? 1 : 0);
+        if (walk && !modalRef.current && !jumpRef.current) window.scrollBy({ top: walk * innerHeight * (held.has("shift") ? 2.8 : 1.1) * Math.min(rawDt, 0.25), behavior: "instant" as ScrollBehavior });
+        const turn = (held.has("d") ? 1 : 0) - (held.has("a") ? 1 : 0);
+        keyLook += (turn * 2.4 - keyLook) * Math.min(1, dt * 2.6);
+        if (musicRef.current) musicRef.current.night = nightV;
+        nightV += (nightRef.current - nightV) * Math.min(1, dt * 1.5);
         w.night = nightV;
-        const f = w.update(pS, dt, t, sm, reduced);
+        const f = w.update(pS, dt, t, { x: sm.x + keyLook, y: sm.y }, reduced);
 
         const h = jumpRef.current ? null : w.pick(ndc);
         w.hover = h;
@@ -306,17 +406,14 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
           s.style.opacity = String(k);
           s.style.visibility = k < 0.01 ? "hidden" : "visible";
           s.style.transform = `translateY(${(1 - k) * 14}px)`;
-          s.style.pointerEvents = k > 0.6 ? "" : "none";
+          s.style.pointerEvents = "none"; // captions never block the scene…
+          s.dataset.live = k > 0.6 ? "1" : "0"; // …but their buttons/links stay clickable
         }
 
-        if (f.room !== last.room) {
-          if (f.room !== "plan" && !reduced && t - lastReveal > 1.6 && Math.abs(target - pS) < 0.02) { revealT = t; lastReveal = t; sfx.current.scribble(); }
-        }
         if (f.room !== last.room || f.card !== last.card) { last = { room: f.room, card: f.card }; setRoom(f.room); setCard(f.card); }
-        if (revealT >= 0) { reveal = 0.3 + 0.7 * Math.min(1, (t - revealT) / 0.65); if (reveal >= 1) revealT = -1; } else reveal = 1;
         // shadows only matter once colour shows
         if (f.mix > 0.01) { renderer!.shadowMap.needsUpdate = !shadowsDone; shadowsDone = true; }
-        sketch!.render(w.scene, w.camera, f.mix, nightV, reveal, w.house.fx);
+        sketch!.render(w.scene, w.camera, f.mix, nightV, 1, w.house.fx);
         if (first) { first = false; setTimeout(() => setReady(true), 250); }
       };
       tick();
@@ -329,7 +426,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       sketch?.dispose();
       if (renderer) { renderer.dispose(); renderer.domElement.remove(); }
     };
-  }, [events, hand, goRoom, say]);
+  }, [events, archive, hand, goRoom, say, toggleNight]);
 
   const ev = events[Math.min(card, n - 1)];
   const dishHover = hover?.kind === "dish" ? dishes.find((d) => d.id === hover.id) : undefined;
@@ -374,14 +471,26 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
           <span key={room} className="roomname mt-1 inline-block font-mono text-[10px] uppercase tracking-[0.25em] opacity-70">
             <span className="hidden sm:inline">you are in · </span>{ORDER.find((o) => o.id === room)?.name}
           </span>
+          {live?.weather && (
+            <span className="mt-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.15em] opacity-80" title={"live from Kochi · updated " + new Date(live.updated).toLocaleTimeString()}>
+              <span className="relative inline-flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2e9b57] opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-[#2e9b57]" /></span>
+              Kochi · {live.weather.temp}°C · {live.weather.label} · {new Date(now).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}
+            </span>
+          )}
         </button>
         <div className="flex items-center gap-2 md:gap-3">
-          <button onClick={() => setColour((c) => !c)} className={`${btn} flex items-center gap-2`} aria-pressed={colour} title="toggle ink / colour (c)">
+          <button onClick={() => setColour((c) => !c)} className={`${btn} hidden items-center gap-2 sm:flex`} aria-pressed={colour} title="toggle ink / colour (c)">
             <span className={`inline-block h-3 w-3 rounded-full border-2 border-[#141414] ${colour ? "bg-[#c2502e]" : "bg-white"}`} />
             {colour ? "colour" : "ink"}
           </button>
-          <button onClick={() => setNight((v) => !v)} className={btn} aria-pressed={night} title="day / night (n)">{night ? "☀ day" : "☾ night"}</button>
-          <button onClick={() => setSound((v) => !v)} className={`${btn} hidden sm:block`} aria-pressed={sound} title="sound (s)">{sound ? "♪ on" : "♪ off"}</button>
+          <button onClick={toggleNight} className={btn} title={dayMode === "auto" ? "following Kochi's clock: click for day, again for night (n)" : "click to cycle (n)"}>
+            {dayMode === "auto" ? (night ? "☾ auto" : kochiDark > 0.05 ? "◐ auto" : "☀ auto") : dayMode === "day" ? "☀ day" : "☾ night"}
+          </button>
+          <button onClick={() => setMusic((v) => !v)} className={`${btn} flex items-center gap-1.5`} aria-pressed={music} title="music (p)">
+            <span className={`inline-flex h-3 items-end gap-[2px] ${music ? "eq" : ""}`} aria-hidden>{[0, 1, 2].map((i) => <span key={i} className="w-[3px] bg-current" style={{ height: music ? undefined : 4, animationDelay: `${i * 0.15}s` }} />)}</span>
+            {music ? "music" : "music"}
+          </button>
+          <button onClick={() => setSound((v) => !v)} className={`${btn} hidden sm:block`} aria-pressed={sound} title="sound effects (o)">{sound ? "fx on" : "fx off"}</button>
           <button onClick={() => setMapOpen((m) => !m)} className={btn} title="floor plan (m)">{mapOpen ? "hide map" : "map"}</button>
         </div>
       </header>
@@ -405,7 +514,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
         <aside data-ui className={`${box} fixed bottom-6 right-4 z-40 w-[220px] p-3 md:right-6 md:w-[260px]`} style={{ rotate: "0.6deg" }}>
           <div className="mb-1 flex items-baseline justify-between">
             <span className="text-2xl leading-none" style={hand2}>floor plan</span>
-            <span className="font-mono text-[9px] uppercase tracking-widest text-neutral-500">← → to walk</span>
+            <span className="font-mono text-[9px] uppercase tracking-widest text-neutral-500">{touch ? "tap a room" : "W walk · A/D look"}</span>
           </div>
           <svg viewBox="-12.6 -10.4 25.2 21" className="w-full" style={{ overflow: "visible" }}>
             <rect x="-12" y="-6" width="24" height="16" fill="#fff" stroke="#141414" strokeWidth="0.25" />
@@ -438,7 +547,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
         <p className="font-mono text-[11px] uppercase tracking-[0.35em] text-[#c2502e]">{profile.role}</p>
         <h1 className="mt-1 text-[clamp(3.2rem,8.5vw,7.5rem)] leading-[0.9]" style={hand2}>Welcome to my home!</h1>
         <p className="mt-2 max-w-lg text-[15px] leading-relaxed">I&apos;m <b>{profile.name}</b>, a developer from {profile.location}. Walk through this hand-drawn house: every room is part of my work, and almost everything in it does something.</p>
-        <p className="mt-5 inline-flex items-center gap-3 border-2 border-[#141414] bg-[#fffdf8] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.3em] shadow-[3px_3px_0_#141414]">{touch ? <>swipe up to walk in · hold &amp; drag to look</> : <><span className="mouse" /> scroll to walk in</>}</p>
+        <p className="mt-5 inline-flex items-center gap-3 border-2 border-[#141414] bg-[#fffdf8] px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.3em] shadow-[3px_3px_0_#141414]">{touch ? <>swipe up to walk in · hold &amp; drag to look</> : <><span className="mouse" /> scroll or hold W to walk in</>}</p>
       </section>
 
       <RoomCap id="porch" className="bottom-4 left-3 right-3 md:right-auto md:bottom-10 max-w-md md:left-48" tilt={-1.2}>
@@ -461,7 +570,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
         <div className="mt-4 grid grid-cols-3 gap-3">
           {stats.map((s) => (<div key={s.k} className="border-2 border-[#141414] bg-white p-2 text-center"><div className="text-3xl leading-none" style={hand2}>{s.k}</div><div className="mt-1 font-mono text-[9px] uppercase leading-tight text-neutral-600">{s.v}</div></div>))}
         </div>
-        <button onClick={() => setRain((r) => !r)} className={`${btn} mt-4`}>{rain ? "☀ stop the monsoon" : "☂ bring the monsoon"}</button>
+        <button onClick={toggleRain} className={`${btn} mt-4`}>{rain ? "☀ stop the monsoon" : "☂ bring the monsoon"}</button>
         <Hint>feed the fish in the pond</Hint>
       </RoomCap>
 
@@ -480,16 +589,18 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
               <p className="mt-2 text-[15px]">{ev.description}</p>
               <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px]">
                 <span className="border-2 border-[#141414] bg-[#ffd84d] px-2 py-0.5">{ev.language}</span>
+                <span className="border-2 border-[#141414] px-2 py-0.5">@{ev.owner}</span>
                 <span className="border-2 border-[#141414] px-2 py-0.5">last push {fmt(ev.pushed)}</span>
               </div>
               <div className="mt-4 flex gap-2">
                 <button onClick={() => setModal({ kind: "card", i: card })} className={btn}>details</button>
                 <a href={ev.url} target="_blank" rel="noreferrer" className={btnDark}>GitHub ↗</a>
+                <button onClick={() => setModal({ kind: "archive" })} className={btn}>archive ({archive.length})</button>
               </div>
             </div>
           )}
           <div className={`${box} hidden flex-1 p-3 md:block`}>
-            <div className="mb-1 flex items-baseline justify-between"><span className="text-2xl leading-none" style={hand2}>timeline</span><span className="font-mono text-[9px] uppercase tracking-widest text-neutral-500">live from github.com/{profile.github}</span></div>
+            <div className="mb-1 flex items-baseline justify-between"><span className="text-2xl leading-none" style={hand2}>timeline</span><span className="font-mono text-[9px] uppercase tracking-widest text-neutral-500">2026 · live from GitHub · older ones are in the trunk</span></div>
             <div className="relative flex items-center justify-between gap-1 overflow-x-auto pt-2">
               <div className="absolute inset-x-2 top-[19px] h-0.5 bg-[#141414]" />
               {events.map((e, i) => (
@@ -541,7 +652,41 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
       </section>
 
       {/* modals */}
-      {modal && (
+      {modal?.kind === "archive" && <ArchiveSheet items={archive} onClose={() => setModal(null)} />}
+      {modal?.kind === "news" && (
+        <div data-ui className="fixed inset-0 z-[55] grid place-items-center bg-[#141414]/30 p-4 backdrop-blur-[2px]" onClick={() => setModal(null)}>
+          <div className={box + " sheet relative max-h-[86vh] w-full max-w-xl overflow-y-auto p-7"} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="The Daily Commit">
+            <span className="tape -left-4 -top-3 -rotate-12" /><span className="tape -right-4 -top-3 rotate-12" />
+            <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-[#c2502e]">live · refreshes every few minutes</p>
+            <h3 className="mt-1 border-b-4 border-double border-[#141414] pb-2 text-6xl leading-none" style={hand2}>The Daily Commit</h3>
+            {!live && <p className="mt-4 text-2xl" style={hand2}>the paper boy is on his way…</p>}
+            {live && (<>
+              <p className="mt-4 text-2xl" style={hand2}>latest commits</p>
+              <ul className="mt-1 divide-y-2 divide-dashed divide-neutral-300">
+                {live.commits.slice(0, 6).map((c, i) => (
+                  <li key={i}><a href={c.url} target="_blank" rel="noreferrer" className="flex items-baseline gap-3 py-2 hover:bg-[#fff3b0]">
+                    <span className="w-24 shrink-0 font-mono text-[10px] text-neutral-500">{fmt(c.at)}</span>
+                    <span className="flex-1 text-[14px]">{c.msg}</span>
+                    <span className="shrink-0 border border-[#141414] px-1.5 font-mono text-[10px]">{c.repo}</span>
+                  </a></li>
+                ))}
+              </ul>
+              <p className="mt-5 text-2xl" style={hand2}>around the house lately</p>
+              <ul className="mt-1 space-y-1 font-mono text-[12px]">
+                {live.feed.map((f, i) => <li key={i} className="flex gap-3"><span className="w-24 shrink-0 text-neutral-500">{fmt(f.at)}</span><span>{f.text}</span></li>)}
+              </ul>
+              <div className="mt-5 flex flex-wrap gap-2 font-mono text-[11px]">
+                <span className="border-2 border-[#141414] bg-[#ffd84d] px-2 py-0.5">★ {live.stars} stars</span>
+                <span className="border-2 border-[#141414] px-2 py-0.5">{live.repos} repos</span>
+                {live.weather && <span className="border-2 border-[#141414] px-2 py-0.5">Kochi {live.weather.temp}°C, {live.weather.label}</span>}
+                <span className="px-2 py-0.5 text-neutral-500">updated {new Date(live.updated).toLocaleTimeString()}</span>
+              </div>
+            </>)}
+            <button onClick={() => setModal(null)} className="absolute right-4 top-3 text-3xl leading-none" style={hand2} aria-label="close">×</button>
+          </div>
+        </div>
+      )}
+      {modal && modal.kind !== "archive" && modal.kind !== "news" && (
         <div data-ui className="fixed inset-0 z-[55] grid place-items-center bg-[#141414]/30 p-6 backdrop-blur-[2px]" onClick={() => setModal(null)}>
           <div className={`${box} sheet relative w-full max-w-lg p-8`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <span className="tape -left-4 -top-3 -rotate-12" /><span className="tape -right-4 -top-3 rotate-12" />
@@ -569,6 +714,7 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
               <p className="mt-3 text-[16px] leading-relaxed">{e.description}</p>
               <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px]">
                 <span className="border-2 border-[#141414] bg-[#ffd84d] px-2 py-0.5">{e.language}</span>
+                <span className="border-2 border-[#141414] px-2 py-0.5">@{e.owner}</span>
                 <span className="border-2 border-[#141414] px-2 py-0.5">last push {fmt(e.pushed)}</span>
                 {e.stars > 0 && <span className="border-2 border-[#141414] px-2 py-0.5">★ {e.stars}</span>}
               </div>
@@ -598,6 +744,9 @@ export default function Experience({ events, hand }: { events: ChronicleEvent[];
         @keyframes cardin { from { transform: translateY(10px) rotate(-3deg); opacity: 0; } }
         .sheet { animation: sheet .35s cubic-bezier(.2,1.2,.4,1) both; }
         @keyframes sheet { from { transform: translateY(20px) rotate(-2deg) scale(.96); opacity: 0; } }
+        .eq > span { animation: eq .9s ease-in-out infinite alternate; }
+        @keyframes eq { 0% { height: 3px; } 50% { height: 11px; } 100% { height: 5px; } }
+        [data-room][data-live="1"] a, [data-room][data-live="1"] button, [data-room][data-live="1"] input { pointer-events: auto; }
         .tape { position:absolute; width:84px; height:26px; background: rgba(255,216,77,.75); border:1.5px solid rgba(20,20,20,.35); }
         .mouse { width:16px; height:26px; border:2px solid #141414; border-radius:10px; position:relative; }
         .mouse::after { content:""; position:absolute; left:50%; top:5px; width:2px; height:6px; background:#141414; transform:translateX(-50%); animation: wheel 1.4s ease-in-out infinite; }

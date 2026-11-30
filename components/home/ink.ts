@@ -22,7 +22,7 @@ export function canvasTex(w: number, h: number, draw: Draw, repeat: [number, num
   t.colorSpace = THREE.SRGBColorSpace;
   if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat[0], repeat[1]);
-  t.anisotropy = 8;
+  t.anisotropy = 16; // clamped to the GPU max; keeps plank lines crisp at grazing angles
   return t;
 }
 
@@ -443,7 +443,7 @@ export const P = {
   nameplate: () => prop(1024, 300, (p, g, w, h) => {
     p.w(7).rect(20, 20, w - 40, h - 40, W).w(3).rect(40, 40, w - 80, h - 80);
     p.text("Welcome to my home", w / 2, h / 2 + 10, 96);
-    p.text("— ZetaLabs —", w / 2, h / 2 + 74, 50);
+    p.text("— deo.saju · ZetaLabs —", w / 2, h / 2 + 74, 50);
     for (const x of [64, w - 64]) p.circle(x, 64, 8, INK);
   }, 71),
   tv: (lines: string[]) => prop(800, 470, (p, g, w, h) => {
@@ -523,6 +523,80 @@ export const P = {
     }
     p.w(8).line(128, 70, 128, 200).w(3).line(128, 72, 106, 26).line(128, 72, 150, 26);
   }, 103),
+  radio: () => prop(512, 340, (p, g) => {
+    p.w(6).rect(20, 70, 472, 250, W);
+    g.beginPath(); g.moveTo(120, 70); g.lineTo(200, 8); g.stroke(); // antenna
+    p.w(3);
+    for (let y = 100; y < 300; y += 16) p.line(44, y, 250, y, 1); // speaker grille
+    p.w(5).circle(380, 160, 58, W).w(3).circle(380, 160, 40);
+    p.line(380, 160, 405, 130);
+    p.w(4).rect(300, 250, 160, 44, W);
+    for (let k = 0; k < 7; k++) p.w(2).line(312 + k * 22, 256, 312 + k * 22, 270, 1);
+    p.circle(200, 98, 6, INK);
+  }, 111),
+  switchboard: (on: boolean) => prop(256, 320, (p) => {
+    p.w(6).rect(20, 20, 216, 280, W).w(3).rect(60, 70, 136, 180);
+    p.w(5).rect(98, on ? 92 : 150, 60, 78, on ? "#ffd84d" : W);
+    p.text(on ? "ON" : "OFF", 128, 290, 30);
+  }, 113),
+  bell: () => prop(256, 256, (p) => {
+    p.w(6).rect(40, 30, 176, 196, W).w(4).circle(128, 128, 52, W).w(3).circle(128, 128, 30, "#ffd84d");
+    p.text("ring", 128, 214, 34);
+  }, 115),
+  guitar: () => prop(320, 900, (p, g) => {
+    p.w(6);
+    g.fillStyle = W;
+    g.beginPath(); g.ellipse(160, 700, 140, 170, 0, 0, 7); g.fill(); g.stroke();
+    g.beginPath(); g.ellipse(160, 470, 100, 110, 0, 0, 7); g.fill(); g.stroke();
+    p.circle(160, 620, 46, INK);
+    p.rect(136, 40, 48, 400, W).rect(128, 0, 64, 70, W);
+    p.w(2);
+    for (let y = 80; y < 420; y += 42) p.line(136, y, 184, y, 1);
+    for (const x of [146, 156, 166, 176]) p.line(x, 20, x, 800, 1);
+    p.w(5).rect(100, 790, 120, 18, W);
+  }, 117),
+  calendar: (day: number, month: string, weekday: string) => prop(320, 400, (p, g) => {
+    p.w(6).rect(16, 40, 288, 344, W);
+    g.fillStyle = "#c2502e"; g.fillRect(19, 43, 282, 80); p.w(6).rect(16, 40, 288, 84);
+    p.text(month.toUpperCase(), 160, 100, 54, "center", undefined, "#ffffff");
+    p.text(String(day), 160, 290, 170);
+    p.text(weekday, 160, 352, 44);
+    for (const x of [70, 250]) p.w(5).circle(x, 40, 14, W);
+  }, 119),
+  newspaper: (headline: string, sub: string, date: string) => prop(768, 520, (p, g) => {
+    p.w(6).rect(12, 12, 744, 496, W);
+    p.text("The Daily Commit", 384, 92, 84);
+    p.w(3).line(40, 116, 728, 116).line(40, 124, 728, 124);
+    g.fillStyle = INK; g.font = "600 22px ui-monospace, monospace"; g.textAlign = "center";
+    g.fillText(`${date} · live from github`, 384, 154);
+    g.textAlign = "left"; g.font = `700 46px ${HAND}`;
+    const words = headline.split(" "); let line = "", y = 222;
+    for (const w of words) { const t = line ? line + " " + w : w; if (g.measureText(t).width > 680 && line) { g.fillText(line, 44, y); y += 50; line = w; if (y > 330) break; } else line = t; }
+    if (y <= 330) g.fillText(line, 44, y);
+    g.font = `600 30px ${HAND}`; g.fillText(sub, 44, 400);
+    p.w(2); for (let k = 0; k < 3; k++) p.line(44, 430 + k * 22, 724 - k * 120, 430 + k * 22, 1);
+  }, 121),
+  mailbox: (n: number) => prop(320, 420, (p, g) => {
+    p.w(6);
+    g.fillStyle = "#c2502e"; g.beginPath(); g.moveTo(30, 260); g.lineTo(30, 120); g.arc(160, 120, 130, Math.PI, 0); g.lineTo(290, 260); g.closePath(); g.fill(); g.stroke();
+    p.w(5).rect(70, 140, 180, 26, INK);
+    p.rect(140, 260, 40, 150, W);
+    p.text(`★ ${n}`, 160, 232, 64, "center", undefined, "#ffffff");
+    p.w(5).rect(250, 30, 16, 90, "#ffd84d");
+  }, 123),
+  tag: (title: string, sub: string) => prop(640, 260, (p) => {
+    p.w(6).rect(16, 16, 608, 228, W).w(2.5).rect(34, 34, 572, 192);
+    p.text(title, 320, 120, 78).text(sub, 320, 186, 40);
+    p.circle(60, 60, 9, INK).circle(580, 60, 9, INK);
+  }, 107),
+  papers: () => prop(512, 256, (p) => {
+    p.w(4);
+    for (let k = 0; k < 6; k++) {
+      const x = 30 + k * 75, y = 30 + (k % 3) * 16;
+      p.rect(x, y, 120, 210, W);
+      p.w(1.6); for (let l = 0; l < 6; l++) p.line(x + 14, y + 30 + l * 26, x + 100, y + 30 + l * 26, 1); p.w(4);
+    }
+  }, 109),
   steam: () => prop(128, 256, (p, g) => {
     p.w(5);
     g.beginPath(); g.moveTo(64, 250); g.bezierCurveTo(18, 190, 110, 150, 64, 100); g.bezierCurveTo(26, 60, 96, 40, 64, 6); g.stroke();

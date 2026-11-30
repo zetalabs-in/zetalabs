@@ -47,38 +47,43 @@ export class Sketch {
         vec4 N(vec2 uv){ vec4 t = texture2D(tNormal, uv); return vec4(t.xyz*2.0-1.0, t.a); }
         float Z(vec2 uv){ return lin(texture2D(tDepth, uv).r); }
         void main(){
-          float k = max(1.0, uRes.y/820.0) * 1.25;
-          vec2 px = k/uRes;
-          vec2 cell = floor(vUv*uRes/7.0);
-          vec2 uv = vUv + (vec2(hash(cell), hash(cell+3.1))-0.5)*0.9/uRes;   // pen wobble
+          float k = max(1.0, uRes.y/820.0) * 1.2;
+          vec2 uv = vUv;
           float d0 = texture2D(tDepth, uv).r;
           float z0 = lin(d0);
           vec4 n0 = N(uv);
-          float zl = Z(uv-vec2(px.x,0.)), zr = Z(uv+vec2(px.x,0.)), zd = Z(uv-vec2(0.,px.y)), zu = Z(uv+vec2(0.,px.y));
-          float lap = (abs(zl+zr-2.0*z0) + abs(zu+zd-2.0*z0)) / max(z0, 0.3);
-          float ne = 0.0;
-          ne += step(dot(n0.xyz, N(uv+vec2(px.x,0.)).xyz), 0.8);
-          ne += step(dot(n0.xyz, N(uv-vec2(px.x,0.)).xyz), 0.8);
-          ne += step(dot(n0.xyz, N(uv+vec2(0.,px.y)).xyz), 0.8);
-          ne += step(dot(n0.xyz, N(uv-vec2(0.,px.y)).xyz), 0.8);
-          float line = clamp(step(0.03, lap) + ne, 0.0, 1.0);
           bool bg = d0 > 0.99999;
+
+          // edges, sampled on a small ring and blended → anti-aliased, stable lines
+          // depth test uses 1/z, which is exactly linear across any flat surface in screen space,
+          // so floors seen at grazing angles no longer produce flickering false edges.
+          float iz0 = 1.0 / z0;
+          float line = 0.0;
+          for (int i = 0; i < 2; i++) {
+            vec2 px = (float(i) * 0.6 + 0.8) * k / uRes;
+            float il = 1.0/Z(uv-vec2(px.x,0.)), ir = 1.0/Z(uv+vec2(px.x,0.)), id = 1.0/Z(uv-vec2(0.,px.y)), iu = 1.0/Z(uv+vec2(0.,px.y));
+            float lap = (abs(il+ir-2.0*iz0) + abs(iu+id-2.0*iz0)) / iz0;
+            float de = smoothstep(0.02, 0.06, lap);
+            float nd = min(min(dot(n0.xyz, N(uv+vec2(px.x,0.)).xyz), dot(n0.xyz, N(uv-vec2(px.x,0.)).xyz)),
+                           min(dot(n0.xyz, N(uv+vec2(0.,px.y)).xyz), dot(n0.xyz, N(uv-vec2(0.,px.y)).xyz)));
+            float ne = smoothstep(0.9, 0.65, nd);
+            line = max(line, max(de, ne) * (i == 0 ? 1.0 : 0.85));
+          }
+          line = smoothstep(0.1, 0.6, line);
+          line *= 1.0 - 0.6 * smoothstep(45.0, 140.0, z0);   // distant detail softens instead of sparkling
           if (bg) line = 0.0;
           bool isItem = n0.w > 0.25 && n0.w < 0.75;
 
           vec3 nw = normalize(uCam * n0.xyz);
           float s = dot(nw, normalize(vec3(-0.4, 0.82, 0.45)));
-          float tone = s > 0.3 ? 1.0 : s > -0.2 ? 0.95 : s > -0.6 ? 0.9 : 0.87;
-          if (s <= -0.6) tone -= 0.05 * step(0.55, fract((gl_FragCoord.x - gl_FragCoord.y)/(7.0*k)));
+          float tone = mix(0.87, 1.0, smoothstep(-0.75, 0.35, s));
           if (isItem || bg) tone = 1.0;
 
           vec3 col = texture2D(tColor, vUv).rgb;
           vec3 cs = pow(clamp(col, 0.0, 1.0), vec3(1.0/2.2));
           vec3 paper = vec3(0.985, 0.978, 0.962);
           vec3 ink = vec3(0.07, 0.07, 0.08);
-          // pencil sketch-in: strokes appear in noisy patches as uReveal goes 0 → 1
-          float nz = 0.55*hash(floor(vUv*uRes/46.0)) + 0.3*hash(floor(vUv*uRes/9.0)) + 0.15*hash(floor(vUv*uRes/2.0));
-          float lr = smoothstep(nz - 0.04, nz + 0.04, uReveal * 1.15);
+          float lr = 1.0;
           vec3 day = mix(mix(paper, paper * tone * cs, lr), ink, line * lr);
           // night: navy paper, chalky lines
           float cl = dot(cs, vec3(0.299,0.587,0.114));

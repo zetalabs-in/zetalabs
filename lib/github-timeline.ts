@@ -1,6 +1,10 @@
-// Pulls the chronicle (timeline) straight from GitHub. Falls back to a snapshot when the API is unreachable / rate limited.
+// Pulls projects straight from GitHub (studio + personal account). Falls back to a bundled snapshot
+// when the API is unreachable or rate limited.
+import snapshot from "./github-snapshot.json";
+
 export interface ChronicleEvent {
   name: string;
+  owner: string;
   description: string;
   language: string;
   created: string; // ISO
@@ -10,17 +14,15 @@ export interface ChronicleEvent {
   commits: { msg: string; date: string }[];
 }
 
-const OWNER = "zetalabs-in";
+export interface Portfolio {
+  /** 2026 onwards: hung on the clothesline in the projects hall */
+  recent: ChronicleEvent[];
+  /** everything older: kept in the searchable archive trunk */
+  archive: ChronicleEvent[];
+}
 
-const SNAPSHOT: ChronicleEvent[] = [
-  { name: "Prism", description: "Learn and Earn : MLM based article publisher", language: "TypeScript", created: "2024-08-21T18:07:38Z", pushed: "2024-10-27T19:00:46Z", url: `https://github.com/${OWNER}/Prism`, stars: 0, commits: [] },
-  { name: "syncolabs", description: "Synthetic Collaboration Lab: a decentralized, agent-powered platform for generating, validating and verifying synthetic datasets.", language: "JavaScript", created: "2025-03-30T17:29:29Z", pushed: "2025-03-31T10:51:37Z", url: `https://github.com/${OWNER}/syncolabs`, stars: 0, commits: [] },
-  { name: "hirethemnow", description: "A C# build from the hiring-tools era.", language: "C#", created: "2025-09-25T18:58:44Z", pushed: "2025-10-22T15:47:16Z", url: `https://github.com/${OWNER}/hirethemnow`, stars: 0, commits: [] },
-  { name: "kai", description: "Kai - The Linux AI Assistant", language: "Python", created: "2025-11-30T20:40:25Z", pushed: "2025-11-30T21:18:46Z", url: `https://github.com/${OWNER}/kai`, stars: 0, commits: [] },
-  { name: "prophecy", description: "random qoutes for the belivers", language: "TypeScript", created: "2026-01-15T13:46:00Z", pushed: "2026-01-15T15:27:20Z", url: `https://github.com/${OWNER}/prophecy`, stars: 0, commits: [] },
-  { name: "zetalabs", description: "The ZetaLabs home: security engineering collective, blog and this castle.", language: "TypeScript", created: "2026-01-15T15:58:11Z", pushed: "2026-06-18T14:00:54Z", url: `https://github.com/${OWNER}/zetalabs`, stars: 0, commits: [] },
-  { name: "peekaboo", description: "cheat exams", language: "Python", created: "2026-02-14T01:56:00Z", pushed: "2026-02-14T01:58:26Z", url: `https://github.com/${OWNER}/peekaboo`, stars: 0, commits: [] },
-];
+export const OWNERS = ["zetalabs-in", "d3osaju"];
+const CUTOFF = "2026-01-01T00:00:00Z";
 
 interface Repo {
   name: string; description: string | null; language: string | null; created_at: string;
@@ -36,27 +38,48 @@ async function gh<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export async function getChronicle(): Promise<ChronicleEvent[]> {
+const split = (all: ChronicleEvent[]): Portfolio => {
+  const sorted = [...all].sort((a, b) => +new Date(a.created) - +new Date(b.created));
+  return {
+    recent: sorted.filter((e) => e.created >= CUTOFF),
+    archive: sorted.filter((e) => e.created < CUTOFF).reverse(), // newest first in the box
+  };
+};
+
+export async function getPortfolio(): Promise<Portfolio> {
   try {
-    const repos = (await gh<Repo[]>(`/users/${OWNER}/repos?per_page=100&type=owner`)).filter((r) => !r.fork);
-    if (!repos.length) return SNAPSHOT;
-    const events = await Promise.all(
-      repos.map(async (r): Promise<ChronicleEvent> => {
-        let commits: ChronicleEvent["commits"] = [];
+    const lists = await Promise.all(
+      OWNERS.map(async (owner) =>
+        (await gh<Repo[]>(`/users/${owner}/repos?per_page=100&type=owner`))
+          // skip forks and the profile-README repo (named after the account)
+          .filter((r) => !r.fork && r.name.toLowerCase() !== owner)
+          .map((r): ChronicleEvent => ({
+            name: r.name,
+            owner,
+            description: r.description ?? "",
+            language: r.language ?? "Mixed",
+            created: r.created_at,
+            pushed: r.pushed_at,
+            url: r.html_url,
+            stars: r.stargazers_count,
+            commits: [],
+          })),
+      ),
+    );
+    const all = lists.flat();
+    if (!all.length) throw new Error("empty");
+    const p = split(all);
+    // recent commit messages only for the clothesline (keeps us well under the unauthenticated rate limit)
+    await Promise.all(
+      p.recent.map(async (e) => {
         try {
-          const c = await gh<{ commit: { message: string; author: { date: string } } }[]>(`/repos/${OWNER}/${r.name}/commits?per_page=3`);
-          commits = c.map((x) => ({ msg: x.commit.message.split("\n")[0].slice(0, 80), date: x.commit.author.date }));
+          const c = await gh<{ commit: { message: string; author: { date: string } } }[]>(`/repos/${e.owner}/${e.name}/commits?per_page=3`);
+          e.commits = c.map((x) => ({ msg: x.commit.message.split("\n")[0].slice(0, 80), date: x.commit.author.date }));
         } catch { /* keep empty */ }
-        return {
-          name: r.name,
-          description: r.description ?? "A quiet experiment in the archive.",
-          language: r.language ?? "Mixed",
-          created: r.created_at, pushed: r.pushed_at, url: r.html_url, stars: r.stargazers_count, commits,
-        };
       }),
     );
-    return events.sort((a, b) => +new Date(a.created) - +new Date(b.created));
+    return p;
   } catch {
-    return SNAPSHOT;
+    return split(snapshot as ChronicleEvent[]);
   }
 }

@@ -1,11 +1,13 @@
 // Everything personal lives here. Edit freely: the house redraws itself from this file.
 export const profile = {
-  name: "ZetaLabs",
+  name: "deo.saju",
+  studio: "ZetaLabs",
   role: "Full-stack · Security · AI developer",
   tagline: "Breaking in to keep them out.",
-  location: "Kerala, India",
+  location: "Kochi, Kerala",
   since: 2024,
-  github: "zetalabs-in",
+  github: "d3osaju",
+  studioGithub: "zetalabs-in",
   about:
     "I build secure, fast and slightly unreasonable software: web apps, AI assistants, and offensive and defensive security tooling. Come in, take your shoes off, and look around.",
 };
@@ -26,7 +28,7 @@ export const skills: { name: string; blurb: string }[] = [
 ];
 
 export const frames = [
-  { kind: "portrait", title: "That's me", text: "ZetaLabs: one person, a lot of terminals. Developer and security engineer building from Kerala since 2024." },
+  { kind: "portrait", title: "That's me", text: "deo.saju: one person, a lot of terminals. Developer and security engineer from Kochi, building as d3osaju and running ZetaLabs. Shipping since 2024." },
   { kind: "map", title: "Home", text: "Based in Kerala, India. God's own country, and the inspiration for this house: sloped tiled roofs, a nadumuttam courtyard and a swing on the sit-out." },
   { kind: "shield", title: "Security", text: "Penetration testing, network auditing, secure code review and DevSecOps. I break things so they stay unbroken." },
   { kind: "brain", title: "AI", text: "Kai, the Linux AI assistant. SynCoLab, an agent-powered synthetic data lab. Peekaboo. I like machines that think." },
@@ -35,11 +37,12 @@ export const frames = [
 ];
 
 export const dishes = [
-  { id: "github", label: "GitHub", handle: "@zetalabs-in", href: "https://github.com/zetalabs-in", tool: "knife" as const, color: 0x2b2b2b, glyph: "GH" },
+  { id: "github", label: "GitHub", handle: "@d3osaju", href: "https://github.com/d3osaju", tool: "knife" as const, color: 0x2b2b2b, glyph: "GH" },
   { id: "mail", label: "Email", handle: "deosaju2260@gmail.com", href: "mailto:deosaju2260@gmail.com", tool: "fork" as const, color: 0xd9463b, glyph: "@" },
-  { id: "secure", label: "Secure mail", handle: "Openpages@proton.me", href: "mailto:Openpages@proton.me", tool: "spoon" as const, color: 0x7b4fd6, glyph: "PM" },
-  { id: "web", label: "Studio", handle: "zetalabs.in", href: "https://zetalabs.in", tool: "fork" as const, color: 0x1e88c8, glyph: "Z" },
+  { id: "site", label: "My site", handle: "deosaju.zetalabs.in", href: "https://deosaju.zetalabs.in", tool: "spoon" as const, color: 0xe0a030, glyph: "~" },
+  { id: "web", label: "ZetaLabs", handle: "zetalabs.in · @zetalabs-in", href: "https://zetalabs.in", tool: "fork" as const, color: 0x1e88c8, glyph: "Z" },
   { id: "blog", label: "Blog", handle: "securitytesting.zetalabs.in", href: "https://securitytesting.zetalabs.in", tool: "spoon" as const, color: 0x2e9b57, glyph: "{ }" },
+  { id: "secure", label: "Secure mail", handle: "Openpages@proton.me", href: "mailto:Openpages@proton.me", tool: "knife" as const, color: 0x7b4fd6, glyph: "PM" },
 ];
 
 export const stats = [
