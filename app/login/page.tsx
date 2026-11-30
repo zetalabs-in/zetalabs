@@ -192,7 +192,7 @@ export default function LoginPage() {
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-terminal-teal/5 blur-[120px] rounded-full -z-10" />
 
       {/* Logo */}
-      <div className="mb-8 w-48 md:w-56">
+      <div className="mb-8">
         <Logo variant="full" />
       </div>
 

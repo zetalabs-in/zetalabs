@@ -26,6 +26,7 @@ import { ROOMS, type Hot } from "./house";
 import { setHand } from "./ink";
 import { Sfx, Music } from "./sound";
 import ArchiveSheet from "./ArchiveSheet";
+import { LogoMark } from "@/components/ui/logo";
 import type { LiveData } from "@/app/api/live/route";
 
 const SCROLL_VH = 1700;
@@ -467,7 +468,10 @@ export default function Experience({ events, archive, hand }: { events: Chronicl
       {/* top bar */}
       <header data-ui className="fixed inset-x-0 top-0 z-40 flex items-start justify-between p-4 md:p-6">
         <button onClick={() => goRoom("yard")} className="group text-left">
-          <span className="block whitespace-nowrap text-2xl leading-none md:text-3xl" style={hand2}>{profile.name.toLowerCase()}&apos;s home</span>
+          <span className="flex items-center gap-2">
+            <LogoMark className="h-8 w-8 shrink-0 transition-transform group-hover:-rotate-6 md:h-9 md:w-9" />
+            <span className="block whitespace-nowrap text-2xl leading-none md:text-3xl" style={hand2}>{profile.name.toLowerCase()}&apos;s home</span>
+          </span>
           <span key={room} className="roomname mt-1 inline-block font-mono text-[10px] uppercase tracking-[0.25em] opacity-70">
             <span className="hidden sm:inline">you are in · </span>{ORDER.find((o) => o.id === room)?.name}
           </span>

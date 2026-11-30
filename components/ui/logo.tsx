@@ -1,75 +1,42 @@
-"use client";
+import { Caveat } from "next/font/google";
 
-import React from "react";
+const caveat = Caveat({ subsets: ["latin"], weight: ["700"] });
+
+/** The hand-inked Kerala house mark: the same drawing as the favicon and public/logo.svg. */
+export function LogoMark({ className = "", shadow = true }: { className?: string; shadow?: boolean }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} fill="none" stroke="#141414" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {shadow && <rect x="8" y="8" width="53" height="53" rx="11" fill="#141414" stroke="none" />}
+      <rect x="3.5" y="3.5" width="53" height="53" rx="11" fill="#fbf9f5" strokeWidth="3" />
+      <path d="M10.5 47.5 H49.5" strokeWidth="3" />
+      <path d="M17 31 V47.5 M43 31 V47.5" strokeWidth="3" />
+      <path d="M7.5 33 Q12.5 32.5 15.5 29.5 L30 14.5 L44.5 29.5 Q47.5 32.5 52.5 33" strokeWidth="3.4" />
+      <path d="M25 20 L30 14.5 L35 20 Z" fill="#141414" strokeWidth="1.6" />
+      <path d="M25.5 47.5 V39.5 Q30 34 34.5 39.5 V47.5 Z" fill="#c2502e" strokeWidth="2.6" />
+    </svg>
+  );
+}
 
 interface LogoProps {
   variant?: "text" | "tagline" | "full";
   className?: string;
+  /** kept for older call sites; the ink logo has no glow */
   glow?: boolean;
 }
 
-export function Logo({ variant = "full", className = "", glow = false }: LogoProps) {
-  // Bounding box calculations from a 1024x1024 base image:
-  // 1. variant = "text" (logo text "zetalabs" only)
-  //    Target: x = [159, 869] (width 710px), y = [448, 569] (height 122px)
-  //    Aspect ratio = 710 / 122 = 5.8196
-  // 2. variant = "tagline" (green tagline text only)
-  //    Target: x = [160, 867] (width 707px), y = [639, 663] (height 24px)
-  //    Aspect ratio = 707 / 24 = 29.458
-  // 3. variant = "full" (logo + tagline together)
-  //    Target: x = [159, 869] (width 710px), y = [448, 663] (height 215px)
-  //    Aspect ratio = 710 / 215 = 3.2977
-
-  const config = {
-    text: {
-      aspectRatio: "710/122",
-      width: "144.225%",
-      height: "839.344%",
-      left: "-22.394%",
-      top: "-367.213%",
-      alt: "ZetaLabs Logo Text",
-    },
-    tagline: {
-      aspectRatio: "707/24",
-      width: "144.837%",
-      height: "4266.667%",
-      left: "-22.631%",
-      top: "-2662.5%",
-      alt: "ZetaLabs Tagline",
-    },
-    full: {
-      aspectRatio: "710/215",
-      width: "144.225%",
-      height: "476.279%",
-      left: "-22.394%",
-      top: "-208.372%",
-      alt: "ZetaLabs Logo and Tagline",
-    },
-  }[variant];
-
+/** ZetaLabs · deo.saju wordmark in the hand-drawn style of the home page. Text inherits the current colour. */
+export function Logo({ variant = "full", className = "" }: LogoProps) {
+  if (variant === "tagline") {
+    return <p className={`${caveat.className} text-xl leading-none ${className}`}>breaking in to keep them out.</p>;
+  }
   return (
-    <div
-      className={`relative overflow-hidden select-none ${className} ${
-        glow && variant === "tagline"
-          ? "drop-shadow-[0_0_8px_#00ff66]"
-          : glow
-          ? "drop-shadow-[0_0_12px_rgba(0,245,255,0.4)]"
-          : ""
-      }`}
-      style={{ width: "100%", aspectRatio: config.aspectRatio }}
-    >
-      <img
-        src="/logo.png"
-        alt={config.alt}
-        className="absolute max-w-none pointer-events-none"
-        style={{
-          width: config.width,
-          height: config.height,
-          left: config.left,
-          top: config.top,
-          imageRendering: "pixelated", // Maintain sharp glitch pixels
-        }}
-      />
-    </div>
+    <span className={`inline-flex select-none items-center gap-3 ${className}`} aria-label="ZetaLabs by Deo Saju">
+      <LogoMark className={variant === "full" ? "h-14 w-14 shrink-0" : "h-10 w-10 shrink-0"} />
+      <span className="flex flex-col">
+        <span className={`${caveat.className} whitespace-nowrap leading-none ${variant === "full" ? "text-4xl" : "text-3xl"}`}>zetalabs</span>
+        <span className="mt-1 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.25em] opacity-70">by deo.saju · Kochi</span>
+        {variant === "full" && <span className={`${caveat.className} mt-1 whitespace-nowrap text-lg leading-none text-[#c2502e]`}>breaking in to keep them out.</span>}
+      </span>
+    </span>
   );
 }
