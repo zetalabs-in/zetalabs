@@ -67,9 +67,9 @@ export class Sketch {
             float nd = min(min(dot(n0.xyz, N(uv+vec2(px.x,0.)).xyz), dot(n0.xyz, N(uv-vec2(px.x,0.)).xyz)),
                            min(dot(n0.xyz, N(uv+vec2(0.,px.y)).xyz), dot(n0.xyz, N(uv-vec2(0.,px.y)).xyz)));
             float ne = smoothstep(0.9, 0.65, nd);
-            line += max(de, ne) * (i == 0 ? 0.6 : 0.4);
+            line = max(line, max(de, ne) * (i == 0 ? 1.0 : 0.85));
           }
-          line = smoothstep(0.05, 0.75, line);
+          line = smoothstep(0.1, 0.6, line);
           line *= 1.0 - 0.6 * smoothstep(45.0, 140.0, z0);   // distant detail softens instead of sparkling
           if (bg) line = 0.0;
           bool isItem = n0.w > 0.25 && n0.w < 0.75;

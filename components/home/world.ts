@@ -13,7 +13,7 @@ export interface Frame { room: RoomId; card: number; mix: number; finale: number
 
 export class World {
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(64, 1, 0.1, 400);
+  camera = new THREE.PerspectiveCamera(64, 1, 0.2, 300); // tighter near/far = more depth precision, less floor flicker
   house: House;
   keys: { p: THREE.Vector3; l: THREE.Vector3; room: RoomId }[] = [];
   posCurve: THREE.CatmullRomCurve3;

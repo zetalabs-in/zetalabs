@@ -11,6 +11,8 @@ export function inkify(mat: THREE.MeshStandardMaterial) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uInk = inkU;
     s.uniforms.uLocal = local;
+    // surface textures (floors, grass, tiles) fade their fine lines with distance so they don't crawl while moving
+    const fade = mat.userData.fadeFar ? "inkL = mix(inkL, 1.0, 0.9 * smoothstep(7.0, 22.0, length(vViewPosition)));" : "";
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uInk; uniform float uLocal;")
       .replace(
@@ -18,12 +20,14 @@ export function inkify(mat: THREE.MeshStandardMaterial) {
         `#include <dithering_fragment>
         #ifdef USE_MAP
           float inkL = dot(texture2D(map, vMapUv).rgb, vec3(0.299,0.587,0.114));
+          ${fade}
         #else
           float inkL = 1.0;
         #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(inkL), uInk*uLocal);`,
       );
   };
+  mat.customProgramCacheKey = () => (mat.userData.fadeFar ? "ink-fade" : "ink");
   return mat;
 }
 
@@ -98,7 +102,11 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
     parent.add(mesh);
     return mesh;
   };
-  const tiled = (fn: (r: [number, number]) => THREE.Texture, color: number, w: number, d: number, per = 2) => M(color, fn([w / per, d / per]));
+  const tiled = (fn: (r: [number, number]) => THREE.Texture, color: number, w: number, d: number, per = 2) => {
+    const m = M(color, fn([w / per, d / per]));
+    m.userData.fadeFar = true;
+    return m;
+  };
 
   /** 2D drawn cut-out, bottom anchored */
   const item = (pr: Prop, h: number, x: number, y: number, z: number, ry = 0, color = 0xffffff, parent: THREE.Object3D = g) => {
@@ -149,8 +157,8 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
   floor(-60, -60, 120, 120, tiled(T.grass, 0x7fa65a, 120, 120, 4), -0.01);
   floor(-1.3, 10.8, 2.6, 12, tiled(T.stones, 0xb7b2a6, 2.6, 12, 1.6), 0.01);
   // plinth + steps
-  box(24.4, FY, 16.4, mats.plinth, 0, FY / 2, -2);
-  box(8.4, FY, 3.8, mats.plinth, 0, FY / 2, 7.9);
+  box(24.4, FY - 0.03, 16.4, mats.plinth, 0, (FY - 0.03) / 2, -2); // top kept below the floor planes (no z-fighting)
+  box(8.4, FY - 0.03, 3.8, mats.plinth, 0, (FY - 0.03) / 2, 7.9);
   for (let i = 0; i < 3; i++) box(3.2, FY / 3, 0.38, mats.plinth, 0, (FY / 3) * (i + 0.5), 10.95 - i * 0.38);
   // compound wall + padippura gate
   const cw = M(0xa0522d, T.laterite([4, 1]));
@@ -198,11 +206,11 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
   floor(-12, -10, 9, 10, planks(9, 10));
   floor(3, -10, 9, 10, planks(9, 10));
   floor(-3, -10, 6, 5, planks(6, 5));
-  floor(6, -6, 6, 6, tiled(T.tiles, 0xe9e4da, 6, 6, 1.5), FY + 0.004);
+  floor(6, -6, 6, 6, tiled(T.tiles, 0xe9e4da, 6, 6, 1.5), FY + 0.015);
   floor(-4, 6, 8, 3.6, tiled(T.tiles, 0xb85a3a, 8, 3.6, 1.2)); // red-oxide sit-out
   // sunken courtyard
   floor(-3, -5, 6, 5, tiled(T.stones, 0x9c968a, 6, 5, 1.5), FY - 0.3);
-  for (const [w, d, x, z] of [[6, 0.3, 0, 0], [6, 0.3, 0, -5], [0.3, 5, -3, -2.5], [0.3, 5, 3, -2.5]] as const) box(w, 0.3, d, mats.plinth, x, FY - 0.15, z);
+  for (const [w, d, x, z] of [[6, 0.3, 0, 0], [6, 0.3, 0, -5], [0.3, 5, -3, -2.5], [0.3, 5, 3, -2.5]] as const) box(w, 0.28, d, mats.plinth, x, FY - 0.16, z);
   const ceil = (x0: number, z0: number, w: number, d: number) => {
     const m = tiled(T.ceiling, 0x8a5a33, w, d, 2);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
@@ -317,21 +325,22 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
   /* ───────── LIVING ───────── */
   // bookshelf on west wall (skills)
   const shelfX = -5.7;
-  box(0.4, 2.5, 3.6, mats.teak, shelfX - 0.05, FY + 1.25, 3.6);
-  const shelfInner = M(0xf7f3ea);
-  box(0.02, 2.3, 3.4, shelfInner, shelfX + 0.15, FY + 1.25, 3.6);
-  for (let k = 0; k < 4; k++) box(0.42, 0.05, 3.6, mats.teak, shelfX - 0.03, FY + 0.15 + k * 0.72, 3.6);
+  // hollow shelf: back panel, two sides, top, and boards thick enough to read as solid lines at any distance
+  box(0.04, 2.5, 3.6, M(0xf7f3ea), shelfX - 0.2, FY + 1.25, 3.6);
+  for (const z of [1.83, 5.37]) box(0.44, 2.56, 0.07, mats.teak, shelfX, FY + 1.28, z);
+  box(0.46, 0.08, 3.68, mats.teak, shelfX, FY + 2.56, 3.6);
+  for (let k = 0; k < 4; k++) box(0.44, 0.07, 3.48, mats.teak, shelfX, FY + 0.14 + k * 0.72, 3.6);
   const bookColors = [0xc0392b, 0x2e86c1, 0x27ae60, 0xd68910, 0x8e44ad, 0x16a085, 0xcb4335, 0x2874a6, 0xb7950b, 0x6c3483, 0x117a65, 0xa04000];
   skills.forEach((s, i) => {
     const row = Math.floor(i / 4), col = i % 4;
     const z = 2.25 + col * 0.42 + row * 0.06 + (row % 2) * 0.9;
-    const b = item(P.book(s.name, i), 0.6, shelfX + 0.2, FY + 0.18 + row * 0.72, z, Math.PI / 2, bookColors[i]);
+    const b = item(P.book(s.name, i), 0.6, shelfX + 0.1, FY + 0.18 + row * 0.72, z, Math.PI / 2, bookColors[i]);
     b.scale.set(1, 1, 1);
     b.userData.home = b.position.x;
     hot(b, "book", i, `read “${s.name}”`);
   });
   // books filler
-  for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) box(0.26, 0.5 - (j % 2) * 0.08, 0.08, M(0xffffff), shelfX + 0.05, FY + 0.43 + k * 0.72 - (j % 2) * 0.04, 4.6 + j * 0.1);
+  for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) box(0.3, 0.5 - (j % 2) * 0.08, 0.09, M(0xffffff), shelfX - 0.02, FY + 0.43 + k * 0.72 - (j % 2) * 0.04, 4.55 + j * 0.12);
   item(P.pot(7), 0.7, shelfX + 0.12, FY + 0.18 + 3 * 0.72, 4.8, Math.PI / 2, 0x5f9b4b);
   // tv wall
   box(0.1, 1.05, 1.8, mats.dark, 5.85, FY + 1.55, 2.6);
@@ -348,7 +357,7 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
   item(P.sofaCushion(), 0.5, -0.12, 0.42, -0.6, Math.PI / 2 - 0.2, 0xe0b04a, sofa);
   item(P.sofaCushion(), 0.5, -0.12, 0.42, 0.65, Math.PI / 2 + 0.2, 0xc0392b, sofa);
   // coffee table + rug
-  floor(2.0, 1.4, 3.0, 2.6, inkify(new THREE.MeshStandardMaterial({ color: 0xd9c7a3, map: T.rug(), roughness: 1 })), FY + 0.006);
+  floor(2.0, 1.4, 3.0, 2.6, inkify(new THREE.MeshStandardMaterial({ color: 0xd9c7a3, map: T.rug(), roughness: 1 })), FY + 0.025);
   box(1.0, 0.06, 1.4, mats.woodLight, 3.6, FY + 0.42, 2.7);
   for (const dx of [-0.4, 0.4]) for (const dz of [-0.6, 0.6]) box(0.05, 0.4, 0.05, mats.teak, 3.6 + dx, FY + 0.2, 2.7 + dz);
   item(P.mug(), 0.2, 3.5, FY + 0.45, 2.5, -Math.PI / 2, 0xffffff);
@@ -438,7 +447,7 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
   const arm = new THREE.Group(); arm.position.set(-10.6, FY, -2.0); arm.rotation.y = 0.6; g.add(arm);
   box(0.9, 0.42, 0.9, mats.sofa, 0, 0.21, 0, 0, arm); box(0.9, 0.7, 0.2, mats.sofa, 0, 0.6, -0.4, 0, arm);
   for (const s of [-1, 1]) box(0.18, 0.55, 0.9, mats.sofa, s * 0.45, 0.35, 0, 0, arm);
-  floor(-11.2, -4.2, 3.4, 3.4, inkify(new THREE.MeshStandardMaterial({ color: 0xc7a1a1, map: T.rug(), roughness: 1 })), FY + 0.006);
+  floor(-11.2, -4.2, 3.4, 3.4, inkify(new THREE.MeshStandardMaterial({ color: 0xc7a1a1, map: T.rug(), roughness: 1 })), FY + 0.025);
   cyl(0.02, 0.02, 1.6, mats.dark, -11.3, FY + 0.8, -0.9, 6);
   cyl(0.18, 0.28, 0.3, mats.white, -11.3, FY + 1.7, -0.9, 14);
   item(P.pot(23), 1.2, -11.4, FY, 5.4, 0.2, 0x5f9b4b);
@@ -473,7 +482,7 @@ export function buildHouse(scene: THREE.Scene, events: ChronicleEvent[]) {
     }
   });
   ticks.push((t) => cards.forEach((c, i) => { if (!c.userData.hovered) c.rotation.z = c.userData.baseRot + Math.sin(t * 1.3 + i) * 0.02; }));
-  floor(-11.6, -8.5, 23.2, 1.2, inkify(new THREE.MeshStandardMaterial({ color: 0x9c3b3b, map: T.rug(), roughness: 1 })), FY + 0.006);
+  floor(-11.6, -8.5, 23.2, 1.2, inkify(new THREE.MeshStandardMaterial({ color: 0x9c3b3b, map: T.rug(), roughness: 1 })), FY + 0.025);
   for (const x of [-11.4, 11.4]) item(P.pot(x), 1.1, x, FY, -6.6, 0.4, 0xc0603a);
   item(P.hangingLamp(), 0.8, -4, FY + H - 0.8, -8, 0); item(P.hangingLamp(), 0.8, 4, FY + H - 0.8, -8, 0);
 
