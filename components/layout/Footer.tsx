@@ -49,22 +49,12 @@ export function Footer() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-8 sm:gap-16">
-                        <div className="space-y-3">
-                            <h4 className="text-sm font-bold text-gray-200 uppercase tracking-wider">[ services ]</h4>
-                            <ul className="space-y-2 text-sm text-gray-500">
-                                <li><a href={getLinkHref("/#capabilities")} className="hover:text-terminal-teal hover:underline">&gt; penetration_testing</a></li>
-                                <li><a href={getLinkHref("/#capabilities")} className="hover:text-terminal-teal hover:underline">&gt; network_auditing</a></li>
-                                <li><a href={getLinkHref("/#capabilities")} className="hover:text-terminal-teal hover:underline">&gt; secure_devsecops</a></li>
-                                <li><a href={getLinkHref("/#capabilities")} className="hover:text-terminal-teal hover:underline">&gt; custom_tooling</a></li>
-                            </ul>
-                        </div>
+                    <div className="grid gap-8 sm:gap-16">
                         <div className="space-y-3">
                             <h4 className="text-sm font-bold text-gray-200 uppercase tracking-wider">[ resources ]</h4>
                             <ul className="space-y-2 text-sm text-gray-500">
-                                <li><Link href={getLinkHref("/about")} className="hover:text-terminal-teal hover:underline">&gt; about_me</Link></li>
                                 <li><Link href={isBlogOnlyDomain ? "/" : "/blog"} className="hover:text-terminal-teal hover:underline">&gt; hacking_blog</Link></li>
-                                <li><a href="mailto:Openpages@proton.me" className="hover:text-terminal-teal hover:underline">&gt; contact_sales</a></li>
+                                <li><a href="mailto:Openpages@proton.me" className="hover:text-terminal-teal hover:underline">&gt; contact</a></li>
                             </ul>
                         </div>
                     </div>
