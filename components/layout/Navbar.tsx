@@ -57,24 +57,6 @@ export function Navbar() {
 
                 {/* Desktop Navigation */}
                 <div className="hidden items-center gap-6 lg:gap-8 md:flex font-mono text-xs lg:text-sm">
-                    <a
-                        href={getLinkHref("/#capabilities")}
-                        className="text-gray-400 hover:text-terminal-teal hover:underline hover:underline-offset-4 transition-colors"
-                    >
-                        [ capabilities ]
-                    </a>
-                    <Link
-                        href={getLinkHref("/services")}
-                        className="text-gray-400 hover:text-terminal-teal hover:underline hover:underline-offset-4 transition-colors"
-                    >
-                        [ services_catalog ]
-                    </Link>
-                    <Link
-                        href={getLinkHref("/about")}
-                        className="text-gray-400 hover:text-terminal-teal hover:underline hover:underline-offset-4 transition-colors"
-                    >
-                        [ about_me ]
-                    </Link>
                     <Link
                         href={isBlogOnlyDomain ? "/" : "/blog"}
                         className="text-gray-400 hover:text-terminal-teal hover:underline hover:underline-offset-4 transition-colors"
@@ -115,27 +97,6 @@ export function Navbar() {
             {isOpen && (
                 <div className="border-b border-cyber-border bg-[#050505] px-4 py-8 md:hidden font-mono">
                     <div className="flex flex-col gap-6">
-                        <a
-                            href={getLinkHref("/#capabilities")}
-                            className="text-lg text-gray-400 hover:text-terminal-teal"
-                            onClick={() => setIsOpen(false)}
-                        >
-                            &gt; capabilities
-                        </a>
-                        <Link
-                            href={getLinkHref("/services")}
-                            className="text-lg text-gray-400 hover:text-terminal-teal"
-                            onClick={() => setIsOpen(false)}
-                        >
-                            &gt; services_catalog
-                        </Link>
-                        <Link
-                            href={getLinkHref("/about")}
-                            className="text-lg text-gray-400 hover:text-terminal-teal"
-                            onClick={() => setIsOpen(false)}
-                        >
-                            &gt; about_me
-                        </Link>
                         <Link
                             href={isBlogOnlyDomain ? "/" : "/blog"}
                             className="text-lg text-gray-400 hover:text-terminal-teal"

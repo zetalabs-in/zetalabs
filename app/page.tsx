@@ -82,7 +82,7 @@ export default async function Home() {
         <ul>{archive.map((e) => <li key={e.url}><a href={e.url}>{e.name}</a>{e.description ? ` · ${e.description}` : ""} ({e.language}, {new Date(e.created).getUTCFullYear()})</li>)}</ul>
         <h2>Contact Deo Saju</h2>
         <ul>{dishes.map((d) => <li key={d.id}><a href={d.href}>{d.label}: {d.handle}</a></li>)}</ul>
-        <p><Link href="/services">ZetaLabs security services</Link> · <Link href="/about">About Deo Saju</Link> · <Link href="/blog">Hacking blog</Link></p>
+        <p><Link href="/blog">Hacking blog</Link></p>
       </article>
 
       <div style={{ fontFamily: "var(--font-geist-sans), system-ui, sans-serif" }}>
